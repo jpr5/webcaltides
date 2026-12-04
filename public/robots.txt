@@ -1,3 +1,4 @@
 Sitemap: https://webcaltides.org/sitemap.xml
-User-agent:*
-Disallow:
+User-agent: *
+Disallow: /tides/*.ics
+Disallow: /currents/*.ics
