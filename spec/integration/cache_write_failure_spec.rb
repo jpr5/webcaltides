@@ -95,6 +95,14 @@ RSpec.describe 'Cache write failures', type: :request do
         expect(uncached).to eq(cached)
     end
 
+    it 'raises a cache write error that is not a filesystem error' do
+        FileUtils.chmod(0o755, cache_dir)
+        allow(File).to receive(:binwrite).and_raise(NoMethodError, 'bug in the writer')
+
+        expect { WebCalTides.cache_write("#{cache_dir}/bug.json", '{}') }.to raise_error(NoMethodError, /bug in the writer/)
+        expect(WebCalTides.logger).not_to have_received(:error)
+    end
+
     it 'returns lunar phases it could not cache' do
         year = Time.utc(2099, 1, 1)
         phases = [{ 'datetime' => '2099-01-05T12:00:00+00:00', 'type' => 'full_moon' }]

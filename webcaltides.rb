@@ -1859,10 +1859,11 @@ module WebCalTides
 
     # Cache write on a request path: a failed write (e.g. a full or read-only volume) is logged,
     # not raised, so the request still gets the response it built.  Returns whether it was written.
+    # Errors other than filesystem errors are bugs, and still raise.
     def cache_write(filename, content)
         atomic_write(filename, content)
         true
-    rescue => e
+    rescue SystemCallError, IOError => e
         logger.error "failed to write cache file #{filename}: #{e.class} - #{e.message}"
         false
     end
