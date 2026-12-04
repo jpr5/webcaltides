@@ -1109,7 +1109,7 @@ module WebCalTides
             logger.info "not caching partial tide data for #{station.id} at #{at}"
         else
             logger.debug "storing tide data at #{at}"
-            atomic_write(at, tide_data.map(&:to_h).to_json)
+            cache_write(at, tide_data.map(&:to_h).to_json)
         end
 
         return tide_data
@@ -1129,8 +1129,12 @@ module WebCalTides
             return tide_data if partial?(tide_data)
         end
 
-        logger.debug "reading #{filename}"
-        json = File.read(filename)
+        json = if File.exist?(filename)
+                   logger.debug "reading #{filename}"
+                   File.read(filename)
+               else # the cache write failed: the data as fetched, in the form it is read back
+                   tide_data.map(&:to_h).to_json
+               end
 
         logger.debug "parsing tides for #{station.id}"
         data = JSON.parse(json) rescue []
@@ -1568,9 +1572,9 @@ module WebCalTides
         end
 
         logger.debug "storing current data at #{at}"
-        atomic_write(at, current_data.map(&:to_h).to_json)
+        cache_write(at, current_data.map(&:to_h).to_json)
 
-        return true
+        return current_data
     end
 
     def current_data_for(station, around: Time.current.utc)
@@ -1578,10 +1582,16 @@ module WebCalTides
 
         datestamp = around.utc.strftime("%Y%m") # 202312
         filename  = "#{settings.cache_dir}/currents_v#{Models::CurrentData.version}_#{station.bid}_#{datestamp}#{harmonics_cache_key(station)}.json"
-        return nil unless File.exist?(filename) || cache_current_data_for(station, at:filename, around:around)
+        unless File.exist?(filename)
+            current_data = cache_current_data_for(station, at:filename, around:around) or return nil
+        end
 
-        logger.debug "reading #{filename}"
-        json = File.read(filename)
+        json = if File.exist?(filename)
+                   logger.debug "reading #{filename}"
+                   File.read(filename)
+               else # the cache write failed: the data as fetched, in the form it is read back
+                   current_data.map(&:to_h).to_json
+               end
 
         logger.debug "parsing currents for #{station.bid}"
         data = JSON.parse(json) rescue []
@@ -1734,7 +1744,7 @@ module WebCalTides
         cache_file = lunar_phase_cache_file(on)
 
         logger.debug "storing #{phases.length} lunar phases for #{on} at #{cache_file}"
-        atomic_write(cache_file, phases.to_json)
+        cache_write(cache_file, phases.to_json)
 
         return phases.length > 0
     end
@@ -1758,8 +1768,12 @@ module WebCalTides
                         cache_lunar_phases(on:year, phases:year_phases)
                     end
 
-                    logger.debug "reading #{cache_file}"
-                    json = File.read(cache_file)
+                    json = if File.exist?(cache_file)
+                               logger.debug "reading #{cache_file}"
+                               File.read(cache_file)
+                           else # the cache write failed: the phases as fetched, in the form they are read back
+                               year_phases.to_json
+                           end
 
                     logger.debug "parsing lunar phases for #{year}"
                     data = JSON.parse(json) rescue []
@@ -1841,6 +1855,16 @@ module WebCalTides
     rescue => e
         File.unlink(temp_file) rescue nil
         raise
+    end
+
+    # Cache write on a request path: a failed write (e.g. a full or read-only volume) is logged,
+    # not raised, so the request still gets the response it built.  Returns whether it was written.
+    def cache_write(filename, content)
+        atomic_write(filename, content)
+        true
+    rescue => e
+        logger.error "failed to write cache file #{filename}: #{e.class} - #{e.message}"
+        false
     end
 
     # Lazily trigger cache cleanup on month rollover.  Called from request path;
