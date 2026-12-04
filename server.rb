@@ -182,7 +182,7 @@ class Server < ::Sinatra::Base
 
                 ical = calendar.to_ical
                 $LOG.debug "caching to #{cached_ics}"
-                WebCalTides.atomic_write(cached_ics, ical)
+                WebCalTides.cache_write(cached_ics, ical)
                 ical
             end
         end
@@ -503,7 +503,7 @@ class Server < ::Sinatra::Base
                 $LOG.info "not caching #{cached_ics}: partial tide data"
             else
                 $LOG.debug "caching to #{cached_ics}"
-                WebCalTides.atomic_write(cached_ics, ical)
+                WebCalTides.cache_write(cached_ics, ical)
             end
 
             ical
