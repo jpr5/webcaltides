@@ -833,7 +833,6 @@ module Harmonics
         end
 
         def save_stations_to_cache(stations)
-            FileUtils.mkdir_p(@cache_dir)
             cache_file = stations_cache_file
             @logger.debug "caching xtide stations to: #{cache_file}"
 
@@ -866,7 +865,7 @@ module Harmonics
                     }
                 end
             }
-            atomic_write(cache_file, cache_data.to_json)
+            cache_write(cache_file, cache_data.to_json)
         end
 
         def parse_xtide_file
@@ -1297,9 +1296,21 @@ module Harmonics
         # The tcd nodal file is shared by every station for a year, so a reader
         # must never see a partial file.
         def save_nodal_cache(file, factors)
-            FileUtils.mkdir_p(@cache_dir)
             # Suppress per-day logging - too verbose
-            atomic_write(file, factors.to_json)
+            cache_write(file, factors.to_json)
+        end
+
+        # A cache write that fails on the filesystem (e.g. a full or read-only
+        # volume) is logged, not raised, so the caller still uses what it built
+        # (as WebCalTides#cache_write).  Errors other than filesystem errors are
+        # bugs, and still raise.  Returns whether it was written.
+        def cache_write(file, content)
+            FileUtils.mkdir_p(@cache_dir)
+            atomic_write(file, content)
+            true
+        rescue SystemCallError, IOError => e
+            @logger.error "failed to write cache file #{file}: #{e.class} - #{e.message}"
+            false
         end
 
         # Atomic write (temp file + rename, as WebCalTides#atomic_write), so a

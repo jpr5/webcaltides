@@ -867,9 +867,7 @@ module WebCalTides
         end
 
         logger.debug "storing tide station list at #{at}"
-        atomic_write(at, stations.map(&:to_h).to_json)
-
-        return stations.length > 0
+        cache_write(at, stations.map(&:to_h).to_json)
     end
 
     def tide_stations
@@ -900,7 +898,8 @@ module WebCalTides
                         return @tide_stations = stations
                     end
 
-                    cache_tide_stations(at: cache_file, stations: stations)
+                    # A list that could not be written (e.g. a full volume) is served from memory below
+                    break unless cache_tide_stations(at: cache_file, stations: stations)
                 end
 
                 loaded = begin
@@ -925,7 +924,7 @@ module WebCalTides
                 end
             end
 
-            # Even the rebuilt file couldn't be read back: serve what was fetched, uncached, and retry later
+            # The rebuilt file couldn't be written or read back: serve what was fetched, uncached, and retry later
             @tide_stations = stations || @tide_stations || []
             @tide_stations_retry_at = Time.current.utc + TIDE_STATIONS_RETRY
             logger.warn "serving tide station list (#{@tide_stations.length} stations) uncached, rebuilding after #{@tide_stations_retry_at}"
@@ -992,7 +991,7 @@ module WebCalTides
                 begin
                     stations = tide_clients(:chs).retired_stations or raise "no station list"
                     raise TypeError, "expected { id => name }, got #{stations.class}" unless stations.is_a?(Hash)
-                    atomic_write(cache_file, stations.to_json)
+                    cache_write(cache_file, stations.to_json)
                 rescue => e
                     logger.error "!! failed to get retired CHS stations, retrying after #{TIDE_STATIONS_RETRY.inspect}: #{e.class} - #{e.message}"
                     @retired_tide_stations_retry_at = Time.current.utc + TIDE_STATIONS_RETRY
@@ -1332,7 +1331,7 @@ module WebCalTides
         # Save for future use within this quarter
         regions_file = noaa_current_regions_file
         logger.info "saving region mapping to #{regions_file} (#{region_map.size} mappings)"
-        atomic_write(regions_file, JSON.generate({
+        cache_write(regions_file, JSON.generate({
             'generated_at' => Time.now.utc.iso8601,
             'regions' => region_map
         }))
@@ -1396,9 +1395,7 @@ module WebCalTides
         enrich_current_stations(stations)
 
         logger.debug "storing current station list at #{at}"
-        atomic_write(at, stations.map(&:to_h).to_json)
-
-        return stations.length > 0
+        cache_write(at, stations.map(&:to_h).to_json)
     end
 
     def current_stations
@@ -1429,7 +1426,8 @@ module WebCalTides
                         return @current_stations = enrich_current_stations(stations)
                     end
 
-                    cache_current_stations(at: cache_file, stations: stations)
+                    # A list that could not be written (e.g. a full volume) is served from memory below
+                    break unless cache_current_stations(at: cache_file, stations: stations)
                 end
 
                 loaded = begin
@@ -1454,7 +1452,7 @@ module WebCalTides
                 end
             end
 
-            # Even the rebuilt file couldn't be read back: serve what was fetched, uncached, and retry later
+            # The rebuilt file couldn't be written or read back: serve what was fetched, uncached, and retry later
             @current_stations = stations || @current_stations || []
             @current_stations_retry_at = Time.current.utc + CURRENT_STATIONS_RETRY
             logger.warn "serving current station list (#{@current_stations.length} stations) uncached, rebuilding after #{@current_stations_retry_at}"
