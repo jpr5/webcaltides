@@ -38,9 +38,13 @@ module WebCalTides
     @@current_stations_mutex = Mutex.new
     @@lunar_phases_mutex     = Mutex.new
     @@cleanup_mutex          = Mutex.new
+    @@cache_size_mutex       = Mutex.new
 
     # Tracks the month stamp of the last cache cleanup run
     @@last_cleanup_stamp = nil
+
+    # The last measured cache size, { dir:, bytes:, at: } (see cache_full?)
+    @@cache_size = nil
 
     # Configuration constants
     STATION_GROUPING_DISTANCE_M = 200  # Meters threshold for grouping nearby stations
@@ -867,7 +871,7 @@ module WebCalTides
         end
 
         logger.debug "storing tide station list at #{at}"
-        cache_write(at, stations.map(&:to_h).to_json)
+        cache_write(at, stations.map(&:to_h).to_json, capped: false)
     end
 
     def tide_stations
@@ -991,7 +995,7 @@ module WebCalTides
                 begin
                     stations = tide_clients(:chs).retired_stations or raise "no station list"
                     raise TypeError, "expected { id => name }, got #{stations.class}" unless stations.is_a?(Hash)
-                    cache_write(cache_file, stations.to_json)
+                    cache_write(cache_file, stations.to_json, capped: false)
                 rescue => e
                     logger.error "!! failed to get retired CHS stations, retrying after #{TIDE_STATIONS_RETRY.inspect}: #{e.class} - #{e.message}"
                     @retired_tide_stations_retry_at = Time.current.utc + TIDE_STATIONS_RETRY
@@ -1334,7 +1338,7 @@ module WebCalTides
         cache_write(regions_file, JSON.generate({
             'generated_at' => Time.now.utc.iso8601,
             'regions' => region_map
-        }))
+        }), capped: false)
 
         region_map
     end
@@ -1395,7 +1399,7 @@ module WebCalTides
         enrich_current_stations(stations)
 
         logger.debug "storing current station list at #{at}"
-        cache_write(at, stations.map(&:to_h).to_json)
+        cache_write(at, stations.map(&:to_h).to_json, capped: false)
     end
 
     def current_stations
@@ -1858,12 +1862,66 @@ module WebCalTides
     # Cache write on a request path: a failed write (e.g. a full or read-only volume) is logged,
     # not raised, so the request still gets the response it built.  Returns whether it was written.
     # Errors other than filesystem errors are bugs, and still raise.
-    def cache_write(filename, content)
+    #
+    # A per-feed write (the default) is skipped while the cache is over its cap (cache_full?), so
+    # crawlers can't fill the volume.  Station lists pass capped: false: they are few, and every
+    # request needs them.
+    def cache_write(filename, content, capped: true)
+        if capped && cache_full?
+            logger.debug "cache full, not caching #{filename}"
+            return false
+        end
+
         atomic_write(filename, content)
+        # Count it until the next scan, so a burst of writes stops near the cap.  Not locked: an
+        # approximate count is enough, and the next scan corrects it.
+        size = @@cache_size
+        size[:bytes] += content.bytesize if size && size[:dir] == settings.cache_dir
         true
     rescue SystemCallError, IOError => e
         logger.error "failed to write cache file #{filename}: #{e.class} - #{e.message}"
         false
+    end
+
+    # How often cache_full? measures the cache directory; writes in between are counted.
+    CACHE_SIZE_CHECK_INTERVAL = 10.minutes
+    CACHE_MAX_GB_DEFAULT      = 20
+
+    # The cache cap in bytes: CACHE_MAX_GB (default 20, the volume is 30 GB).
+    def cache_max_bytes
+        gb = Float(ENV.fetch('CACHE_MAX_GB', CACHE_MAX_GB_DEFAULT), exception: false)
+        gb = CACHE_MAX_GB_DEFAULT unless gb&.positive?
+        (gb * 1024**3).to_i
+    end
+
+    # Whether the cache holds at least cache_max_bytes.  The directory is scanned at most once per
+    # CACHE_SIZE_CHECK_INTERVAL, by the request that finds it due; other requests use the last size
+    # and do not wait for the scan.  Nothing is deleted here: the monthly cleanup frees the old months' files.
+    def cache_full?
+        dir  = settings.cache_dir
+        size = @@cache_size
+        due  = size.nil? || size[:dir] != dir || Time.current >= size[:at] + CACHE_SIZE_CHECK_INTERVAL
+
+        if due && @@cache_size_mutex.try_lock
+            begin
+                bytes = measure_cache_bytes(dir)
+                @@cache_size = size = { dir: dir, bytes: bytes, at: Time.current }
+                if bytes >= cache_max_bytes
+                    logger.warn "cache size: #{bytes / 1024 / 1024}MB is over the cap of #{cache_max_bytes / 1024 / 1024}MB, not caching new feeds until it drops"
+                end
+            ensure
+                @@cache_size_mutex.unlock
+            end
+        end
+
+        !!(size && size[:dir] == dir && size[:bytes] >= cache_max_bytes)
+    end
+
+    def measure_cache_bytes(dir)
+        Dir.glob("#{dir}/**/*", File::FNM_DOTMATCH).sum do |file|
+            stat = File.lstat(file) rescue nil
+            stat&.file? ? stat.size : 0
+        end
     end
 
     # Lazily trigger cache cleanup on month rollover.  Called from request path;

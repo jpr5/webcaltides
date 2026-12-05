@@ -54,6 +54,7 @@ Timezone lookups use Google Time Zone API (preferred) or Geonames (fallback). Se
 | `GOOGLE_API_KEY` | Recommended | Google API key for Time Zone API (timezone lookups, 50x faster) and Maps Static API (map thumbnails) |
 | `GEONAMES_USERNAME` | Optional | Username for Geonames timezone lookups (fallback if Google API key not available) |
 | `GEOAPIFY_API_KEY` | Optional | Geoapify API key for map thumbnails (fallback if Google API key not available) |
+| `CACHE_MAX_GB` | Optional | Cache size cap in GB (default 20). Over the cap, new tide/current data and `.ics` files are not cached (feeds are still served) until the monthly cleanup frees space. Station lists are always cached. |
 
 ## API Endpoints
 
@@ -114,7 +115,8 @@ All data is cached to `cache/` directory (Railway persistent volume in productio
 1. **Creation**: Cache files are written atomically (temp file + rename) to prevent partial reads in multi-process Puma
 2. **Startup cleanup**: On boot, `cleanup_old_cache_files` deletes all files older than current month/quarter
 3. **Month-rollover cleanup**: `cleanup_if_month_changed` triggers bulk cleanup on first request after a month rolls over (thread-safe, non-blocking)
-4. **No background threads**: All cleanup is synchronous (startup or lazy on request) for multi-process safety
+4. **Size cap**: per-feed writes (`cache_write`) are skipped while the cache holds `CACHE_MAX_GB`; the size is measured at most every 10 minutes and nothing is deleted to make room
+5. **No background threads**: All cleanup is synchronous (startup or lazy on request) for multi-process safety
 
 ### Key Methods
 
