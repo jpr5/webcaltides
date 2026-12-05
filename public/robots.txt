@@ -3,6 +3,7 @@ Sitemap: https://webcaltides.org/sitemap.xml
 # AI and bulk crawlers: skip the .ics feeds.  Each feed fetched for an uncached
 # station writes data and calendar files to the cache volume.
 User-agent: ClaudeBot
+User-agent: Claude-SearchBot
 User-agent: anthropic-ai
 User-agent: Claude-Web
 User-agent: GPTBot
