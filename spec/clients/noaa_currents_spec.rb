@@ -59,6 +59,27 @@ RSpec.describe Clients::NoaaCurrents do
         end
     end
 
+    describe '#current_data_for when NOAA rejects the station' do
+        # NOAA dropped a bin that a cached station list still holds (ACT7826_1); the datagetter
+        # answers 400, which must become "no data" (a 404 feed), not an exception (a 500).
+        let(:station)    { build_station(bid: 'ACT7826_1', id: 'ACT7826', provider: 'noaa', url: described_class::PUBLIC_STATION_URL % ['ACT7826_1']) }
+        let(:datagetter) { "#{described_class::API_URL}/api/prod/datagetter" }
+        let(:query)      { hash_including(station: 'ACT7826', bin: '1') }
+
+        it 'returns nil on a 4xx' do
+            stub_request(:get, datagetter).with(query: query)
+                .to_return(status: 400, body: '{"error":{"message":"No Predictions data was found."}}')
+
+            expect(client.current_data_for(station, Time.utc(2026, 12, 12))).to be_nil
+        end
+
+        it 'still raises on a 5xx' do
+            stub_request(:get, datagetter).with(query: query).to_return(status: 500)
+
+            expect { client.current_data_for(station, Time.utc(2026, 12, 12)) }.to raise_error(Mechanize::ResponseCodeError)
+        end
+    end
+
     describe 'TimeWindow module' do
         it 'includes TimeWindow module' do
             expect(described_class.ancestors).to include(Clients::TimeWindow)

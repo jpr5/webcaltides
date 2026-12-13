@@ -59,7 +59,16 @@ module Clients
 
             logger.info "getting current data from #{url}"
 
-            return nil unless json = get_url(url)
+            begin
+                return nil unless json = get_url(url)
+            rescue Mechanize::ResponseCodeError => e
+                # NOAA rejects a station or bin it no longer predicts (e.g. a dropped bin still in
+                # a cached station list) with a 4xx: that's no data, not a failure.
+                raise unless e.response_code.start_with?("4")
+
+                logger.warn "no current data for #{station.bid}: NOAA returned #{e.response_code}"
+                return nil
+            end
 
             logger.debug "parsing current predictions for #{station.bid} from API #{API_URL}"
             data = JSON.parse(json)["current_predictions"]["cp"] || [] rescue []
