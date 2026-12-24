@@ -1,6 +1,7 @@
 source 'https://rubygems.org'
 
-ruby '~> 3.2'
+# 3.3 or later: the opentideconstants gem needs it
+ruby '~> 3.4'
 
 gem 'irb'
 gem 'byebug'
@@ -23,6 +24,8 @@ gem 'timezone'
 gem 'tzinfo-data'
 gem 'geocoder'
 gem 'tcd', '~> 1.1'
+# OpenTideConstants tidal constants and predictions (clients/otc.rb)
+gem 'opentideconstants', '~> 0.1.3'
 
 gem 'rack', '>= 3.2.6'
 gem 'rack-session', '>= 2.1.2'
