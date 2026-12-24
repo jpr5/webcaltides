@@ -4,3 +4,4 @@ data/*.json filter=lfs diff=lfs merge=lfs -text
 data/noaa_station_types.json !filter !diff !merge text
 data/otc_legacy_map.json !filter !diff !merge text
 data/iso3_countries.json !filter !diff !merge text
+data/otc_keep_legacy.json !filter !diff !merge text
