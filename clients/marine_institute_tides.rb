@@ -172,7 +172,7 @@ module Clients
 
             logger.info "getting tide station list from #{url}"
 
-            unless csv = get_url(url)
+            unless csv = get_url(url, list: true)
                 logger.error "!! got no Marine Institute tide station list from #{url}"
                 return nil
             end

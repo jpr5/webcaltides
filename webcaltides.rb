@@ -1027,10 +1027,30 @@ module WebCalTides
     end
 
     def tide_stations
-        # Double-checked locking for thread safety
-        # First check is optimization - safe because array assignment is atomic in Ruby
-        return @tide_stations if @tide_stations && !tide_stations_retry_due?
+        # No request waits for a rebuild while there is a list to serve: a provider may not be answering
+        # (safe without the lock because array assignment is atomic in Ruby)
+        if stations = @tide_stations
+            rebuild_tide_stations if tide_stations_retry_due?
+            return stations
+        end
 
+        build_tide_stations
+    end
+
+    # Rebuild in the background.  The lock in build_tide_stations, not this check, is what keeps it to
+    # one build; the check only saves starting threads that would find nothing to do.
+    def rebuild_tide_stations
+        return if @tide_stations_rebuild&.alive?
+
+        @tide_stations_rebuild = Thread.new do
+            build_tide_stations
+        rescue => e
+            logger.error "!! tide station rebuild failed: #{e.class} - #{e.message}"
+        end
+    end
+
+    def build_tide_stations
+        # Double-checked locking for thread safety
         @@tide_stations_mutex.synchronize do
             return @tide_stations if @tide_stations && !tide_stations_retry_due?
 

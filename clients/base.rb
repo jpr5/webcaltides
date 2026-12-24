@@ -12,20 +12,38 @@ module Clients
 
         MAX_RETRIES = 5
 
-        def get_url(url)
-            agent   = Mechanize.new
-            json    = nil
-            retries = 0
+        # Station list fetches (list: true) give up sooner: requests can be waiting for the list, and
+        # WebCalTides leaves a failed provider out and tries it again later.  A server that doesn't
+        # answer costs about 12 s, one that accepts and then says nothing about 32 s.
+        LIST_MAX_RETRIES  = 1
+        LIST_OPEN_TIMEOUT = 5  # seconds
+        LIST_READ_TIMEOUT = 15 # seconds
+
+        def new_agent(list: false)
+            agent = Mechanize.new
+            if list
+                agent.open_timeout = LIST_OPEN_TIMEOUT
+                agent.read_timeout = LIST_READ_TIMEOUT
+                agent.agent.http.max_retries = 0 # Net::HTTP would repeat a timed out GET by itself
+            end
+            agent
+        end
+
+        def get_url(url, list: false)
+            agent       = new_agent(list: list)
+            max_retries = list ? LIST_MAX_RETRIES : MAX_RETRIES
+            json        = nil
+            retries     = 0
 
             begin
                 json = agent.get(url).body
                 logger.debug "json.length = #{json.length}"
             rescue Mechanize::ResponseCodeError => e
                 # Retry on gateway errors with exponential backoff
-                if (e.response_code == "502" || e.response_code == "504") && retries < MAX_RETRIES
+                if (e.response_code == "502" || e.response_code == "504") && retries < max_retries
                     retries += 1
                     delay = rand(0.5..(2.0 ** retries))
-                    logger.warn "#{e.response_code} from #{url.split('?').first}, retry #{retries}/#{MAX_RETRIES} in #{delay.round(1)}s"
+                    logger.warn "#{e.response_code} from #{url.split('?').first}, retry #{retries}/#{max_retries} in #{delay.round(1)}s"
                     sleep delay
                     retry
                 end
@@ -34,10 +52,10 @@ module Clients
                 raise e
             rescue Net::OpenTimeout, Net::ReadTimeout => e
                 # Retry on network timeouts
-                if retries < MAX_RETRIES
+                if retries < max_retries
                     retries += 1
                     delay = rand(0.5..(2.0 ** retries))
-                    logger.warn "timeout for #{url.split('?').first}, retry #{retries}/#{MAX_RETRIES} in #{delay.round(1)}s"
+                    logger.warn "timeout for #{url.split('?').first}, retry #{retries}/#{max_retries} in #{delay.round(1)}s"
                     sleep delay
                     retry
                 end

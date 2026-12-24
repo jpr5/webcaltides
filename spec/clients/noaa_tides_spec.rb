@@ -55,12 +55,12 @@ RSpec.describe Clients::NoaaTides do
                 expect { client.tide_stations }.not_to raise_error
             end
 
-            it 'raises after max retries with multiple backoff delays' do
+            it 'raises after the one retry a station list gets' do
                 stub_request(:get, /api.tidesandcurrents.noaa.gov/)
                     .to_return(status: 502)
 
-                # Should sleep 5 times (MAX_RETRIES) before giving up
-                expect(client).to receive(:sleep).exactly(5).times
+                # Should sleep once (LIST_MAX_RETRIES) before giving up
+                expect(client).to receive(:sleep).once
 
                 expect { client.tide_stations }.to raise_error(Mechanize::ResponseCodeError)
             end

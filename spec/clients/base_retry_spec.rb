@@ -88,6 +88,61 @@ RSpec.describe Clients::Base do
         end
     end
 
+    describe 'station list fetches (list: true)' do
+        it 'gives up after 1 retry, with short timeouts and no hidden Net::HTTP retry' do
+            agents = []
+            allow_any_instance_of(Mechanize).to receive(:get) do |agent|
+                agents << agent
+                raise Net::OpenTimeout.new('execution expired')
+            end
+            allow(test_client).to receive(:sleep)
+
+            expect { test_client.get_url(test_url, list: true) }.to raise_error(Net::OpenTimeout)
+
+            expect(agents.length).to eq(2)
+            expect(agents.last.open_timeout).to eq(5)
+            expect(agents.last.read_timeout).to eq(15)
+            expect(agents.last.agent.http.max_retries).to eq(0)
+        end
+
+        it 'leaves the other fetches at 5 retries and the default timeouts' do
+            agents = []
+            allow_any_instance_of(Mechanize).to receive(:get) do |agent|
+                agents << agent
+                raise Net::OpenTimeout.new('execution expired')
+            end
+            allow(test_client).to receive(:sleep)
+
+            expect { test_client.get_url(test_url) }.to raise_error(Net::OpenTimeout)
+
+            expect(agents.length).to eq(6)
+            expect(agents.last.open_timeout).to be_nil
+            expect(agents.last.read_timeout).to be_nil
+        end
+
+        {
+            Clients::NoaaTides            => :tide_stations,
+            Clients::ChsTides             => :tide_stations,
+            Clients::BshTides             => :tide_stations,
+            Clients::KartverketTides      => :tide_stations,
+            Clients::MarineInstituteTides => :tide_stations,
+            Clients::RijkswaterstaatTides => :tide_stations,
+            Clients::NoaaCurrents         => :current_stations
+        }.each do |klass, list|
+            it "is how #{klass.name.demodulize} gets its list" do
+                attempts = 0
+                %i[get post].each do |verb|
+                    allow_any_instance_of(Mechanize).to receive(verb) { attempts += 1; raise Net::OpenTimeout }
+                end
+                client = klass.new(null_logger)
+                allow(client).to receive(:sleep)
+
+                expect { client.send(list) }.to raise_error(Net::OpenTimeout)
+                expect(attempts).to eq(2)
+            end
+        end
+    end
+
     describe 'HTTP error retry with exponential backoff' do
         it 'retries on 502 error with exponential backoff' do
             retries = 0
