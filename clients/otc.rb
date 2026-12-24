@@ -120,17 +120,19 @@ module Clients
         # Predictions take the station's id, not its Station: a daily update can switch the release
         # between the lookup and the prediction, and a Station belongs to the release it came from
         def tide_data_for(station, around)
-            st = require_station(station).station_id
+            found = require_station(station)
+            st = found.station_id
+            route = tide_route(found)
             start_time, end_time = window(around)
 
             # Heights above the station's chart datum where its constants declare one, else above
             # mean sea level, which the feed says ("MSL" in the notes, after every height)
             notes = nil
             result = begin
-                otc.extremes(st, start: start_time, stop: end_time, datum: "chart")
+                otc.extremes(st, start: start_time, stop: end_time, datum: "chart", **route)
             rescue OpenTideConstants::DatumUnavailableError
                 notes = "MSL"
-                otc.extremes(st, start: start_time, stop: end_time)
+                otc.extremes(st, start: start_time, stop: end_time, **route)
             end
 
             result.items.map do |e|
@@ -150,10 +152,12 @@ module Clients
         }.freeze
 
         def current_data_for(station, around)
-            st = require_station(station).station_id
+            found = require_station(station)
+            st = found.station_id
+            route = current_route(found)
             start_time, end_time = window(around)
 
-            otc.current_events(st, start: start_time, stop: end_time, units: "knots").items.filter_map do |e|
+            otc.current_events(st, start: start_time, stop: end_time, units: "knots", **route).items.filter_map do |e|
                 type = CURRENT_TYPES[e.type] or next
                 dir  = e.direction_deg&.round
                 Models::CurrentData.new(
@@ -174,7 +178,52 @@ module Clients
             otc.attribution([require_station(station)])
         end
 
+        # How a station's tides are predicted, as extremes options.  Left to itself the gem can
+        # predict a NOAA subordinate station from its flagged FES2022 model set (a low of -0.94 m
+        # at Distant Island where NOAA says 0.09 m) and a reference station from a refitted
+        # seasonal set.  So, in order:
+        #   1. the station's "official" prediction profile, where it has one (NOAA's own constants)
+        #   2. its subordinate offsets on the reference station's NOAA constants, as NOAA predicts
+        #      a subordinate station (to the minute and the mm)
+        #   3. a constant set with qc ok that is not a fallback, the recommended one first
+        # A station with none of these has only flagged or fallback model constants, and is not
+        # predicted: NoConstantsError (an old XTide/TICON id then stays on that engine).
+        def tide_route(st)
+            raw = st.raw
+            return { profile: "official" } if raw.dig("prediction_profiles", "official")
+
+            if raw["subordinate_offsets"].is_a?(Hash) && (offset_id = st.subordinate_offsets&.offset_id)
+                return { offset_id: offset_id }
+            end
+
+            set = good_set(st, "water_level") or
+                raise OpenTideConstants::NoConstantsError, "#{st.station_id} has only flagged or fallback tide constants"
+            { set_id: set["set_id"] }
+        end
+
+        # The same for currents: the official profile, a good current set, or else the station's
+        # current offsets (the gem predicts those from the reference station's current bin)
+        def current_route(st)
+            raw = st.raw
+            return { profile: "official" } if raw.dig("prediction_profiles", "official")
+
+            set = good_set(st, "current")
+            return { set_id: set["set_id"] } if set
+            return {} if Array(raw["current_offsets"]).any?
+
+            raise OpenTideConstants::NoConstantsError, "#{st.station_id} has only flagged or fallback current constants"
+        end
+
         private
+
+        # A constant set of this quantity with qc ok that is not a fallback, preferring the
+        # recommended set, or nil
+        def good_set(st, quantity)
+            sets = Array(st.raw["constant_sets"]).select do |cs|
+                cs["quantity"].to_s == quantity && cs["qc_status"] == "ok" && cs["fallback"].nil?
+            end
+            sets.find { |cs| cs["set_id"] == st.raw["recommended_set_id"] } || sets.first
+        end
 
         def window(around)
             [beginning_of_window(around).utc, end_of_window(around).utc]

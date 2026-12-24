@@ -8,9 +8,17 @@ require 'spec_helper'
 RSpec.describe 'OpenTideConstants' do
     let(:logger) { Logger.new('/dev/null') }
 
-    def otc_station(id: 'OTC-0000abcd', kind: :tide, name: 'Helgoland Binnenhafen', country: 'DEU')
+    GOOD_SETS = [
+        { 'set_id' => 'OTC-0000abcd/fes2022', 'quantity' => 'water_level', 'qc_status' => 'flagged', 'fallback' => { 'reason' => 'reliability_withheld' } },
+        { 'set_id' => 'OTC-0000abcd/gauge', 'quantity' => 'water_level', 'qc_status' => 'ok', 'fallback' => nil },
+        { 'set_id' => 'OTC-0000abcd/gauge-current', 'quantity' => 'current', 'qc_status' => 'ok', 'fallback' => nil }
+    ].freeze
+
+    def otc_station(id: 'OTC-0000abcd', kind: :tide, name: 'Helgoland Binnenhafen', country: 'DEU', raw: nil, offset_id: nil)
+        raw ||= { 'constant_sets' => GOOD_SETS, 'recommended_set_id' => 'OTC-0000abcd/fes2022' }
         instance_double(OpenTideConstants::Station, station_id: id, kind: kind, name: name, country: country,
-                        lat: 54.18, lon: 7.89)
+                        lat: 54.18, lon: 7.89, raw: raw,
+                        subordinate_offsets: offset_id && double(offset_id: offset_id))
     end
 
     def extreme(type, time, height)
@@ -55,6 +63,45 @@ RSpec.describe 'OpenTideConstants' do
             expect(data.map(&:notes)).to eq(['MSL'])
         end
 
+        it 'predicts from a good constant set, never the flagged fallback the release recommends' do
+            allow(gem_client).to receive(:extremes).and_return(double(items: []))
+
+            client.tide_data_for(station, Time.utc(2026, 12, 15))
+
+            expect(gem_client).to have_received(:extremes).with('OTC-0000abcd', hash_including(set_id: 'OTC-0000abcd/gauge', datum: 'chart'))
+        end
+
+        it "predicts a station with an official prediction profile from it" do
+            allow(gem_client).to receive(:station).with('OTC-0000abcd')
+                .and_return(otc_station(raw: { 'constant_sets' => GOOD_SETS, 'prediction_profiles' => { 'official' => { 'set_id' => 'x' } } }))
+            allow(gem_client).to receive(:extremes).and_return(double(items: []))
+
+            client.tide_data_for(station, Time.utc(2026, 12, 15))
+
+            expect(gem_client).to have_received(:extremes).with('OTC-0000abcd', hash_including(profile: 'official'))
+        end
+
+        it 'predicts a NOAA subordinate station from its offsets, not its FES2022 model set' do
+            sub = otc_station(raw: { 'constant_sets' => GOOD_SETS.first(1), 'subordinate_offsets' => { 'reference_station_id' => 'OTC-d77f0463' } },
+                              offset_id: 'OTC-0000abcd/subordinate-offsets/OTC-d77f0463')
+            allow(gem_client).to receive(:station).with('OTC-0000abcd').and_return(sub)
+            allow(gem_client).to receive(:extremes).and_return(double(items: []))
+
+            client.tide_data_for(station, Time.utc(2026, 12, 15))
+
+            expect(gem_client).to have_received(:extremes)
+                .with('OTC-0000abcd', hash_including(offset_id: 'OTC-0000abcd/subordinate-offsets/OTC-d77f0463'))
+        end
+
+        it 'does not predict a station that has only flagged or fallback model constants' do
+            allow(gem_client).to receive(:station).with('OTC-0000abcd').and_return(otc_station(raw: { 'constant_sets' => GOOD_SETS.first(1) }))
+            allow(gem_client).to receive(:extremes)
+
+            expect { client.tide_data_for(station, Time.utc(2026, 12, 15)) }.to raise_error(OpenTideConstants::NoConstantsError)
+            expect { client.current_data_for(station, Time.utc(2026, 12, 15)) }.to raise_error(OpenTideConstants::NoConstantsError)
+            expect(gem_client).not_to have_received(:extremes)
+        end
+
         it 'raises StationNotFoundError for an id the release does not have' do
             allow(gem_client).to receive(:station).with('OTC-0000abcd').and_return(nil)
 
@@ -69,7 +116,8 @@ RSpec.describe 'OpenTideConstants' do
                 instance_double(OpenTideConstants::CurrentEvent, type: :slack_before_ebb, time: t + 3600, velocity: 0.0, direction_deg: nil),
                 instance_double(OpenTideConstants::CurrentEvent, type: :max_ebb, time: t + 7200, velocity: -2.0, direction_deg: 224.4)
             ]
-            allow(gem_client).to receive(:current_events).with('OTC-0000abcd',hash_including(units: 'knots')).and_return(double(items: events))
+            allow(gem_client).to receive(:current_events)
+                .with('OTC-0000abcd', hash_including(units: 'knots', set_id: 'OTC-0000abcd/gauge-current')).and_return(double(items: events))
 
             data = client.current_data_for(station, Time.utc(2026, 12, 15))
 
