@@ -1,0 +1,6 @@
+{
+  "about": "NOAA tide station ids that stay on the XTide/TICON engine although OTC has them, because OTC predicts them worse than XTide did. A station whose OTC subordinate offsets use one of these as the reference station stays too. Remove an id when an OTC release fixes it (check with scripts/compare_noaa_predictions.rb).",
+  "noaa": {
+    "9455920": "Anchorage, AK: OTC 6.5 min / 13.1 cm max error vs NOAA, XTide 1.4 min / 2.9 cm (Jan 4-10, 2027). NOAA lists no subordinate station on it."
+  }
+}

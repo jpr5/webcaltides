@@ -24,10 +24,15 @@ module Clients
         self.window_size = 13.months
 
         # Bump when the output changes for the same release
-        VERSION = 1
+        VERSION = 2
 
         # OTC country codes (ISO 3166-1 alpha-3) to the names search shows as the region
         COUNTRIES = JSON.parse(File.read(File.expand_path('../data/iso3_countries.json', __dir__))).freeze
+
+        # NOAA ids of stations OTC predicts worse than XTide did: they stay on the XTide/TICON
+        # engine (keep_legacy?), from data/otc_keep_legacy.json
+        KEEP_LEGACY_NOAA = JSON.parse(File.read(File.expand_path('../data/otc_keep_legacy.json', __dir__)))
+                               .fetch('noaa').keys.to_set.freeze
 
         URL = "#otc".freeze
 
@@ -96,6 +101,32 @@ module Clients
 
         def datestamp
             otc.release.datestamp
+        end
+
+        # True for an OTC station (a Station or an index entry) that stays on the XTide/TICON
+        # engine: its NOAA id is in KEEP_LEGACY_NOAA, or its subordinate offsets use such a
+        # station as the reference.  Search leaves it out and an old id for it is not mapped.
+        def keep_legacy?(st)
+            return true if self.class.noaa_kept?(st)
+
+            ref = st.respond_to?(:offsets) ? st.offsets : st.raw["subordinate_offsets"]
+            ref_id = ref.is_a?(Hash) && ref["reference_station_id"] or return false
+            kept_otc_ids.include?(ref_id)
+        end
+
+        # A Station's aliases are keyed by symbol, an index entry's by string
+        def self.noaa_kept?(st)
+            aliases = st.aliases || {}
+            Array(aliases[:noaa] || aliases["noaa"]).any? { |a| KEEP_LEGACY_NOAA.include?(a.to_s.split('_').first) }
+        end
+
+        # The OTC ids of the KEEP_LEGACY_NOAA stations in the open release
+        def kept_otc_ids
+            release = otc.release
+            return @kept_otc_ids if @kept_otc_release.equal?(release)
+
+            @kept_otc_release = release
+            @kept_otc_ids = KEEP_LEGACY_NOAA.filter_map { |n| release.station_by_alias("noaa", n)&.station_id }.to_set
         end
 
         # Release + client version, for cache names
@@ -260,6 +291,7 @@ module Clients
             stations = []
             entries.each do |st|
                 next unless st.lat && st.lon
+                next if keep_legacy?(st)
 
                 stations << Models::Station.new(
                     name: st.name,
