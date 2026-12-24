@@ -186,6 +186,34 @@ RSpec.describe 'Demoted stations', type: :request do
             expect($LOG).to have_received(:error).with(/demoted station check failed: RuntimeError - boom/)
             expect($LOG).to have_received(:error).with(%r{demoted_stations_spec\.rb:\d+})
         end
+
+        # With OTC on, search lists OTC stations only, and the XTide/TICON engine serves the old
+        # ids without an OTC match, as both Vigo ids are (production, Dec 2026)
+        context 'with OTC on' do
+            before do
+                allow(WebCalTides).to receive(:otc_enabled?).and_return(true)
+                allow(WebCalTides).to receive(:tide_stations).and_return([unrelated])
+            end
+
+            it 'logs nothing for an id the XTide/TICON engine serves, and names the better station in the warning' do
+                expect(WebCalTides.legacy_otc_id('tides', 'T6e11ade')).to be_nil
+                expect(WebCalTides.legacy_otc_id('tides', 'Tdce40e9')).to be_nil
+
+                WebCalTides.check_demoted_stations
+                demoted = WebCalTides.tide_station_for('T6e11ade')
+                expect(WebCalTides.demotion_warning(demoted)).to end_with('Use Vigo, ESP (Tdce40e9) instead.')
+                expect($LOG).not_to have_received(:error)
+            end
+
+            it 'still logs an id that no engine serves' do
+                stub_const('WebCalTides::DEMOTED_STATIONS', { 'T6e11ade' => entry('Tlost000'), 'Tgone000' => entry('Tdce40e9') })
+                WebCalTides.check_demoted_stations
+
+                expect($LOG).to have_received(:error).with(/!! demoted station Tgone000 is not in the tide station list/).once
+                expect($LOG).to have_received(:error).with(/!! better station Tlost000 for demoted station T6e11ade is not in the tide station list/).once
+                expect($LOG).not_to have_received(:error).with(/Tdce40e9/)
+            end
+        end
     end
 
     describe 'search' do

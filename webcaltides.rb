@@ -802,6 +802,10 @@ module WebCalTides
         wanted  = entries.values.map { |entry| entry[:better] }.to_set
         found   = {}
         list.each { |s| found[s.id] ||= s if wanted.include?(s.id) }
+        (wanted - found.keys).each do |better|
+            station = unlisted_demotion_station(type, better)
+            found[better] = station if station
+        end
         entries.each do |id, entry|
             next if found.key?(entry[:better])
             logger.error "!! better station #{entry[:better]} for demoted station #{id} is not in the #{type} station list (#{list.length} stations), so its warning names a missing station"
@@ -809,6 +813,17 @@ module WebCalTides
 
         @demotion_better_stations[type] = [list, version, found]
         found
+    end
+
+    # With OTC on, the XTide/TICON engine lists no stations but still serves old ids without an
+    # OTC match (see listing_clients), so a DEMOTED_STATIONS id can be served without being in
+    # the list: the station its feed is served from, of the entry's type, or nil.  With OTC off,
+    # nil: every id the engine serves is in the list then.
+    def unlisted_demotion_station(type, id)
+        return nil unless otc_enabled?
+
+        station = type == :tide ? tide_station_for(id) : current_station_for(id)
+        station if station && station_type(station) == type
     end
 
     # Cache-key part for a demoted station's feed: a digest of the warning it carries, so a feed
@@ -849,10 +864,13 @@ module WebCalTides
         ids   = lists.transform_values { |list| list.map(&:id).to_set }
         where = ->(type) { "the #{type} station list loaded at startup (#{lists[type].length} stations)" }
 
-        missing = DEMOTED_STATIONS.reject { |id, entry| ids.fetch(entry[:type]).include?(id) }
+        # An id the XTide/TICON engine serves with OTC on, though no list has it, is there too
+        served  = ->(type, id) { ids.fetch(type).include?(id) || unlisted_demotion_station(type, id).present? }
+
+        missing = DEMOTED_STATIONS.reject { |id, entry| served.(entry[:type], id) }
         missing.each { |id, entry| logger.error "!! demoted station #{id} is not in #{where.(entry[:type])}, so its demotion does nothing while that list is served" }
 
-        lost = DEMOTED_STATIONS.reject { |_, entry| ids.fetch(entry[:type]).include?(entry[:better]) }
+        lost = DEMOTED_STATIONS.reject { |_, entry| served.(entry[:type], entry[:better]) }
         lost.each { |id, entry| logger.error "!! better station #{entry[:better]} for demoted station #{id} is not in #{where.(entry[:type])}, so its warning names a missing station while that list is served" }
 
         both = DEMOTED_STATIONS.select { |id, entry| ids.fetch(entry[:type] == :tide ? :current : :tide).include?(id) }
