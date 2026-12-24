@@ -494,6 +494,27 @@ class="relative flex-shrink-0">
         <p class="text-slate-400 leading-relaxed">Based on harmonic constants, not official measurements. Distributed WITHOUT ANY WARRANTY.</p>
     </div>
 </div>
+<% elsif station.provider == 'otc' %>
+<div x-data="{ showTip: false }" class="relative flex-shrink-0">
+    <span
+        @mouseenter="showTip = true"
+        @mouseleave="showTip = false"
+        @click="showTip = !showTip"
+        class="badge-warning otc-badge inline-flex items-center px-2 py-1 rounded-lg text-xs font-medium bg-amber-500/20 text-amber-400 border border-amber-500/30 cursor-help"
+    >
+        OTC
+    </span>
+    <div
+        x-show="showTip"
+        x-cloak
+        x-transition
+        class="absolute top-full right-0 mt-2 w-64 p-3 bg-navy-900 border border-amber-500/30 rounded-lg shadow-xl z-50 text-xs"
+    >
+        <p class="font-bold text-amber-400 mb-1">NOT FOR NAVIGATION</p>
+        <p class="text-slate-400 leading-relaxed">Predicted from harmonic constants, not official measurements. Distributed WITHOUT ANY WARRANTY.</p>
+        <p class="text-slate-500 leading-relaxed mt-2">Tidal constants: <a href="<%= Clients::Otc::HOME_URL %>" class="underline">OpenTideConstants</a>, <a href="<%= Clients::Otc::DOI_URL %>" class="underline">doi:<%= Clients::Otc::CONCEPT_DOI %></a>, <a href="<%= Clients::Otc::LICENSE_URL %>" class="underline">CC BY 4.0</a>.</p>
+    </div>
+</div>
 <% elsif station.provider == 'noaa' %>
 <span class="inline-flex items-center px-2 py-1 rounded-lg text-xs font-medium bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
     NOAA

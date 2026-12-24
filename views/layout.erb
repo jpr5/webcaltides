@@ -747,6 +747,9 @@
                              x-transition:enter-start="opacity-0 scale-95"
                              x-transition:enter-end="opacity-100 scale-100"
                              class="fixed inset-x-4 bottom-4 max-h-[70vh] overflow-y-auto md:absolute md:inset-x-auto md:bottom-full md:right-0 md:mb-2 md:w-[36rem] md:max-h-[60vh] p-4 bg-navy-800 rounded-lg shadow-xl border border-navy-700 text-sm text-slate-400 leading-relaxed text-left space-y-3">
+                            <p id="otc-credit">
+                                Harmonic tide and current predictions: tidal constants from <a href="<%= escape_html(Clients::Otc::HOME_URL) %>" class="underline hover:text-ocean-300">OpenTideConstants</a>, <a href="<%= escape_html(Clients::Otc::DOI_URL) %>" class="underline hover:text-ocean-300">doi:<%= escape_html(Clients::Otc::CONCEPT_DOI) %></a>, licensed under <a href="<%= escape_html(Clients::Otc::LICENSE_URL) %>" class="underline hover:text-ocean-300">CC BY 4.0</a> and the per-source licences each feed names; predicted with the opentideconstants gem. Not for navigation.
+                            </p>
                             <p id="chs-credit">
                                 This product includes data from the Canadian Hydrographic Service of the Department of Fisheries and Oceans. Inclusion does not constitute endorsement by CHS or DFO.
                             </p>
@@ -779,6 +782,7 @@
                              x-transition:enter-start="opacity-0 scale-95"
                              x-transition:enter-end="opacity-100 scale-100"
                              class="absolute bottom-full right-0 mb-2 whitespace-nowrap p-4 bg-navy-800 rounded-lg shadow-xl border border-navy-700 text-sm text-slate-400 leading-relaxed space-y-1">
+                            <div><span class="text-ocean-400 font-medium">Dec 2026:</span> Harmonic predictions now come from OpenTideConstants (more stations, existing feeds keep working).</div>
                             <div><span class="text-ocean-400 font-medium">Jan 2026:</span> Completely revamped the UI design.</div>
                             <div><span class="text-ocean-400 font-medium">Jan 2026:</span> XTide & TICON harmonic predictions now available for global coverage.</div>
                         </div>
