@@ -54,6 +54,9 @@ Timezone lookups use Google Time Zone API (preferred) or Geonames (fallback). Se
 | `GOOGLE_API_KEY` | Recommended | Google API key for Time Zone API (timezone lookups, 50x faster) and Maps Static API (map thumbnails) |
 | `GEONAMES_USERNAME` | Optional | Username for Geonames timezone lookups (fallback if Google API key not available) |
 | `GEOAPIFY_API_KEY` | Optional | Geoapify API key for map thumbnails (fallback if Google API key not available) |
+| `OTC_DISABLE` | Optional | `1` turns OpenTideConstants off: XTide/TICON list and serve every harmonic station as before (the test suite sets it) |
+| `OTC_RELEASE` | Optional | Pin an OpenTideConstants release (`YYYYMMDD`); default is the latest, checked daily |
+| `OTC_FILE` | Optional | Open a local OpenTideConstants bundle (`OTC_YYYYMMDD.jsonl.gz` with its companions) instead of downloading |
 | `CACHE_MAX_GB` | Optional | Cache size cap in GB (default 20). Over the cap, new tide/current data and `.ics` files are not cached (feeds are still served) until the monthly cleanup frees space. Station lists are always cached. |
 
 ## API Endpoints
@@ -71,7 +74,14 @@ Timezone lookups use Google Time Zone API (preferred) or Geonames (fallback). Se
 |----------|------|--------|
 | NOAA | Tides, Currents | USA |
 | CHS | Tides | Canada |
-| XTide/TICON | Tides, Currents | Global (harmonics-based) |
+| OpenTideConstants (OTC) | Tides, Currents | Global (harmonics-based) |
+| XTide/TICON | Tides, Currents | Old station ids without an OTC match only |
+
+### OpenTideConstants
+
+`clients/otc.rb` lists and predicts the harmonic stations from OpenTideConstants (https://opentideconstants.org, concept DOI 10.5281/zenodo.24665685) with the `opentideconstants` gem (Ruby 3.3 or later). The gem downloads the latest release into `cache/otc` (the Railway volume), checks its SHA-256, reads it in stream mode (only the station index in memory), uses the cached release if the OTC site is down, checks for a new release once a day and keeps the two newest. The release datestamp is in the station list and feed cache names, so a new release rebuilds them. Heights are above the station's chart datum, or above mean sea level ("MSL" after the height) when its constants declare none. Every OTC feed carries the gem's attribution text (dataset, DOI, per-source licences) and CC BY 4.0 on the feed and on every event.
+
+Old XTide (`X…`) and TICON (`T…`) ids in subscribed URLs keep working. `data/otc_legacy_map.json` maps an old id to an OTC station when the match is confident (the NOAA id, or the nearest OTC station of the same kind within 0.1 km, or within 1 km with an agreeing name); the feed keeps the old id and is predicted from OTC. Every other old id is still served by the XTide/TICON engine below, and a mapped id falls back to it when OTC can't predict it. Rebuild the map with `ruby scripts/build_otc_legacy_map.rb` (it downloads the release; `--cache-dir` sets where).
 
 ### Harmonics Data Sources
 

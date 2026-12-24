@@ -14,6 +14,10 @@ end
 
 ENV['RACK_ENV'] = 'test'
 
+# The suite runs offline with the XTide/TICON stations it was written for; OpenTideConstants
+# specs turn OTC on themselves, with a stubbed client (spec/unit/otc_spec.rb)
+ENV['OTC_DISABLE'] = '1'
+
 # Suppress logging during tests
 require 'logger'
 $LOG = Logger.new('/dev/null')

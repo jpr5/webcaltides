@@ -21,6 +21,7 @@ require_relative 'clients/marine_institute_tides'
 require_relative 'clients/rijkswaterstaat_tides'
 require_relative 'clients/noaa_currents'
 require_relative 'clients/harmonics'
+require_relative 'clients/otc'
 require_relative 'clients/lunar'
 
 
@@ -32,6 +33,7 @@ module WebCalTides
 
     # Thread-safety mutexes (eagerly initialized to avoid ||= race conditions)
     @@harmonics_mutex        = Mutex.new
+    @@otc_mutex              = Mutex.new
     @@tzcache_mutex          = Mutex.new
     @@tide_stations_mutex    = Mutex.new
     @@retired_tide_stations_mutex = Mutex.new
@@ -107,7 +109,11 @@ module WebCalTides
     # XTide vs TICON (Jan 2026, scripts/compare_harmonic_sources.rb):
     # - Tides: Same timing RMS (~4min), but XTide height RMS 1.56ft vs TICON 3.49ft (2.2x better)
     # - Currents: TICON has no coverage in US waters; XTide is the only harmonic option
-    PROVIDER_HIERARCHY = %w[noaa chs bsh kartverket linz imi rws xtide ticon].freeze
+    #
+    # OpenTideConstants (Dec 2026) replaces XTide and TICON for search and new stations, so it
+    # ranks after every agency source, as they did.  XTide and TICON stay only to serve old ids
+    # without a confident OTC match (see legacy_otc_id), or everything with OTC_DISABLE=1.
+    PROVIDER_HIERARCHY = %w[noaa chs bsh kartverket linz imi rws otc xtide ticon].freeze
 
     # Stations whose predictions are known to be wrong.  A demoted station is never the primary of
     # a group, and search lists its group after the others.  It stays in the results and its feed
@@ -248,7 +254,7 @@ module WebCalTides
                 rws:   Clients::RijkswaterstaatTides.new(logger),
                 xtide: harmonics,
                 ticon: harmonics
-            }
+            }.tap { |clients| clients[:otc] = otc_client if Clients::Otc.enabled? }
         end
 
         provider ? @tide_clients[provider.to_sym] : @tide_clients
@@ -261,7 +267,7 @@ module WebCalTides
                 noaa:  Clients::NoaaCurrents.new(logger),
                 xtide: harmonics,
                 ticon: harmonics
-            }
+            }.tap { |clients| clients[:otc] = otc_client if Clients::Otc.enabled? }
         end
 
         provider ? @current_clients[provider.to_sym] : @current_clients
@@ -273,6 +279,105 @@ module WebCalTides
         @@harmonics_mutex.synchronize do
             @@harmonics ||= Clients::Harmonics.new(logger)
         end
+    end
+
+    ##
+    ## OpenTideConstants
+    ##
+
+    # OTC is on unless OTC_DISABLE is set, and while its release opens.  When the release can't be
+    # opened (first boot with the OTC site down and nothing cached), everything runs on XTide/TICON
+    # as before, with their own cache names, and OTC is tried again later (Clients::Otc#available?).
+    def otc_enabled?
+        Clients::Otc.enabled? && otc_client.available?
+    end
+
+    # Thread-safe OTC client accessor (singleton across all requests).  The release is kept on
+    # the cache volume, in cache/otc.
+    def otc_client
+        return @@otc if defined?(@@otc) && @@otc
+        @@otc_mutex.synchronize do
+            @@otc ||= Clients::Otc.new(logger, cache_dir: "#{settings.cache_dir}/otc")
+        end
+    end
+
+    # The station lists come from these clients.  With OTC on, the XTide/TICON engine lists no
+    # stations: it serves only old ids that have no OTC match (legacy_otc_id).
+    # While OTC is unavailable, the XTide/TICON engine lists them as before and OTC lists none.
+    def listing_clients(clients)
+        otc = otc_enabled?
+        clients.values.uniq.reject { |c| otc ? c.is_a?(Clients::Harmonics) : c.is_a?(Clients::Otc) }
+    end
+
+    LEGACY_OTC_MAP_FILE = File.expand_path('data/otc_legacy_map.json', __dir__)
+
+    # Old XTide/TICON id => OTC station id, by type ('tides', 'currents'), from
+    # data/otc_legacy_map.json (scripts/build_otc_legacy_map.rb)
+    def legacy_otc_map
+        @legacy_otc_map ||= begin
+            doc = JSON.parse(File.read(LEGACY_OTC_MAP_FILE))
+            { 'tides' => doc.fetch('tides').freeze, 'currents' => doc.fetch('currents').freeze }.freeze
+        rescue Errno::ENOENT, JSON::ParserError, KeyError => e
+            logger.error "!! no OTC legacy id map (#{e.class}: #{e.message[0, 80]}), old XTide/TICON ids stay on the old engine"
+            { 'tides' => {}, 'currents' => {} }.freeze
+        end
+    end
+
+    # The OTC station id for an old XTide/TICON id that subscribers' URLs hold, or nil (then the
+    # id stays on the XTide/TICON engine)
+    def legacy_otc_id(type, id)
+        return nil unless otc_enabled?
+
+        legacy_otc_map.fetch(type, {})[id]
+    end
+
+    # An OTC station (by OTC id, or by an old id that maps to one) as a Models::Station.  The id
+    # stays the one asked for, so cache names and feeds keep it.  The OTC id the client predicts
+    # from is the public_id, and also the bid for a current (a tide has no bid: see station_type).
+    def otc_station_for(type, id)
+        return nil unless otc_enabled?
+
+        otc_id = legacy_otc_id(type, id) || (id.start_with?('OTC-') ? id : nil) or return nil
+        st = otc_client.station(otc_id) or return nil
+        return nil unless st.kind == (type == 'tides' ? :tide : :current)
+
+        Models::Station.new(
+            name: st.name, alternate_names: [], id: id, public_id: st.station_id,
+            region: Clients::Otc::COUNTRIES[st.country] || st.country || "Unknown",
+            location: st.name, lat: st.lat, lon: st.lon, url: Clients::Otc::URL, provider: 'otc',
+            bid: (st.station_id if type == 'currents'), depth: nil
+        )
+    rescue OpenTideConstants::Error => e
+        logger.error "!! OTC lookup of #{type} #{id} failed: #{e.class} - #{e.message}"
+        nil
+    end
+
+    # The XTide/TICON engine's station for an id (aliased and merged ids too), or nil
+    def legacy_station_for(type, id)
+        harmonics = get_harmonics_client
+        # The engine's own station record (url, position, depth), as its list had it before OTC
+        engine_type = type == 'tides' ? 'tide' : 'current'
+        key = type == 'tides' ? 'id' : 'bid'
+        listed = harmonics.engine.stations.find do |s|
+            s = s.stringify_keys
+            s['type'] == engine_type && s[key] == id
+        end
+        return Models::Station.from_hash(listed.stringify_keys) if listed
+
+        # An aliased or merged id: the record it resolves to, under the requested id
+        data = harmonics.engine.station_data(id, engine_type).presence or return nil
+        Models::Station.from_hash({
+            'name' => data['name'],
+            'id' => id,
+            'bid' => (id if type == 'currents'),
+            'public_id' => id,
+            'region' => data['region'],
+            'location' => data['name'],
+            'lat' => data['lat'] || data['latitude'],
+            'lon' => data['lon'] || data['longitude'],
+            'url' => '#xtide',
+            'provider' => type == 'tides' ? (data['provider'] || 'xtide') : 'xtide'
+        })
     end
 
     def lunar_client
@@ -290,7 +395,9 @@ module WebCalTides
     # version (Harmonics::Engine::CACHE_VERSION), so a list cached by code that built those records
     # differently is built again on deploy rather than served until the next quarter.
     def harmonics_stations_key
-        "#{harmonics_checksum}_hs#{Harmonics::Engine::CACHE_VERSION}"
+        key = "#{harmonics_checksum}_hs#{Harmonics::Engine::CACHE_VERSION}"
+        # With OTC on, its release lists the harmonic stations, so a new release rebuilds the lists
+        otc_enabled? ? "#{key}_#{otc_client.cache_key_component}" : key
     end
 
     # Cache-key suffix for data the harmonics engine serves: the dataset (harmonics_checksum) and
@@ -298,6 +405,8 @@ module WebCalTides
     # caches.  "" for agency stations, whose names stay as they were.  It goes after the _YYYYMM
     # datestamp, which must stay the first "_20dddd" token for the monthly cleanup.
     def harmonics_cache_key(station)
+        # OTC: the release and client version
+        return "_#{otc_client.cache_key_component}" if station&.provider == 'otc'
         return "" unless station&.provider.in?(['xtide', 'ticon'])
 
         "_#{harmonics_checksum}_#{harmonics_engine_key}"
@@ -539,7 +648,18 @@ module WebCalTides
             ids += xtide.engine.station_cache_ids
         end
 
+        # Old XTide/TICON ids that now come from OTC
+        ids += legacy_otc_map.values.flat_map(&:keys) if otc_enabled?
+
         ids.uniq.compact
+    end
+
+    # Whether a feed URL's station id is one we serve: a listed or old id, or an OTC id that is
+    # not listed (an OTC id merged into another station, or one search leaves out)
+    def known_station_id?(id, type)
+        return true if id.in?(station_ids)
+
+        otc_station_for(type, id).present?
     end
 
     ##
@@ -844,7 +964,7 @@ module WebCalTides
     def fetch_tide_stations
         complete = true
 
-        stations = tide_clients.values.uniq.flat_map do |c|
+        stations = listing_clients(tide_clients).flat_map do |c|
             list = c.tide_stations
             raise "no station list" unless list
             raise "empty station list" if list.empty?
@@ -1047,22 +1167,14 @@ module WebCalTides
         station = tide_stations.find { |s| s.id == id }
         return station if station
 
-        # Fallback to looking in the XTide engine cache for aliased/merged IDs
+        # An old XTide/TICON id with an OTC match, or an OTC id search doesn't list
+        station = otc_station_for('tides', id)
+        return station if station
+
+        # Fallback to looking in the XTide engine cache for aliased/merged IDs (and, with OTC on,
+        # old ids without an OTC match)
         xtide = tide_clients(:xtide)
-        if xtide.respond_to?(:engine)
-            if data = xtide.engine.station_data(id, 'tide').presence
-                return Models::Station.from_hash({
-                    'name' => data['name'],
-                    'id' => id,
-                    'public_id' => id,
-                    'region' => data['region'],
-                    'location' => data['name'],
-                    'provider' => data['provider'] || 'xtide', # or ticon? engine knows.
-                    'type' => data['type']
-                })
-            end
-        end
-        nil
+        legacy_station_for('tides', id) if xtide.respond_to?(:engine)
     end
 
     # nil == any, units == [ mi, km ]
@@ -1101,7 +1213,7 @@ module WebCalTides
     def cache_tide_data_for(station, at:, around:)
         return false unless station
 
-        tide_data = tide_clients(station.provider).tide_data_for(station, around)
+        tide_data = otc_with_fallback('tides', station) { |s| tide_clients(s.provider).tide_data_for(s, around) }
 
         # Nothing to cache for an empty list either -- it would serve "no tides" for the month
         return false if tide_data.blank?
@@ -1120,6 +1232,21 @@ module WebCalTides
 
     def partial?(data)
         data.respond_to?(:partial?) && data.partial?
+    end
+
+    # Yields the station; if OTC can't predict for it (an OpenTideConstants error: no constants, a
+    # year outside its tables, a release that can't be read), an old XTide/TICON id is served from
+    # the old engine instead, so a subscription never breaks.  Any other OTC station has no data
+    # (nil).
+    def otc_with_fallback(type, station)
+        yield station
+    rescue OpenTideConstants::Error => e
+        raise unless station.provider == 'otc'
+
+        legacy = station.id.start_with?('OTC-') ? nil : legacy_station_for(type, station.id)
+        logger.error "!! OTC #{type} for #{station.id} (#{station.bid}) failed: #{e.class} - #{e.message}" \
+                     "#{legacy ? ', serving the XTide/TICON station' : ''}"
+        legacy ? yield(legacy) : nil
     end
 
     def tide_data_for(station, around: Time.current.utc)
@@ -1186,6 +1313,19 @@ module WebCalTides
         events.sort_by { |e| e[:time] }
     end
 
+    HARMONICS_DISCLAIMER = "NOT FOR NAVIGATION. This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  The author and the publisher each assume no liability for damages arising from use of these predictions.  They are not certified to be correct, and they do not incorporate the effects of tropical storms, El Niño, seismic events, subsidence, uplift, or changes in global sea level.".freeze
+
+    # The OTC attribution for a feed whose data came from OTC (not one an old id served from the
+    # XTide/TICON engine after OTC failed, see otc_with_fallback), or nil
+    def otc_attribution(station, data)
+        return nil unless station&.provider == 'otc' && Array(data).any? { |d| d.url == Clients::Otc::URL }
+
+        "#{otc_client.attribution_for(station)} DOI: #{Clients::Otc::DOI_URL}. CC BY 4.0: #{Clients::Otc::LICENSE_URL}"
+    rescue OpenTideConstants::Error => e
+        logger.error "!! no OTC attribution for #{station.id}: #{e.class} - #{e.message}"
+        "Tidal constants: OpenTideConstants, doi:#{Clients::Otc::CONCEPT_DOI}, CC BY 4.0: #{Clients::Otc::LICENSE_URL}"
+    end
+
     def tide_calendar_for(id, around: Time.current.utc, units: 'imperial')
         depth_units = units == 'imperial' ? 'ft' : 'm'
         station = tide_station_for(id) or return nil
@@ -1197,8 +1337,16 @@ module WebCalTides
         # "IJmuiden, buitenhaven" to "I Jmuiden, Buitenhaven", "Hoek van Holland" to "Hoek Van Holland")
         cal.x_wr_calname = station.provider.in?(['kartverket', 'linz', 'imi', 'rws']) ? station.name : station.name.titleize
 
-        if station.provider.in?(['xtide', 'ticon'])
-            cal.description = "NOT FOR NAVIGATION. This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  The author and the publisher each assume no liability for damages arising from use of these predictions.  They are not certified to be correct, and they do not incorporate the effects of tropical storms, El Niño, seismic events, subsidence, uplift, or changes in global sea level."
+        if station.provider.in?(['xtide', 'ticon', 'otc'])
+            cal.description = HARMONICS_DISCLAIMER
+        end
+
+        # OTC's CC BY 4.0 (and per-source) attribution, with the DOI, on the feed and every event
+        otc_credit = otc_attribution(station, data)
+        if otc_credit
+            otc_desc = "#{otc_credit}\n\n#{HARMONICS_DISCLAIMER}"
+            cal.description = otc_desc
+            cal.append_custom_property('X-WR-CALDESC', otc_desc)
         end
 
         # BSH, Kartverket and Marine Institute terms require, and LINZ's terms ask for, the source
@@ -1221,10 +1369,12 @@ module WebCalTides
                 # Times without heights: BSH gauges that publish times only, Kartverket data with an
                 # unexpected datum, unit or height value, LINZ windows with a year file whose units
                 # line doesn't say metres, and Marine Institute stations without a chart datum offset
+                # OTC heights above mean sea level (no chart datum in the station's constants) say so
+                tide_datum = tide.notes == 'MSL' ? " MSL" : datum
                 title = if tide.prediction.nil?
                     "#{tide.type} Tide"
                 else
-                    "#{tide.type} Tide #{convert_depth_to_correct_units(tide.prediction, tide.units, depth_units)} #{depth_units}#{datum}"
+                    "#{tide.type} Tide #{convert_depth_to_correct_units(tide.prediction, tide.units, depth_units)} #{depth_units}#{tide_datum}"
                 end
 
                 cal.event do |e|
@@ -1234,6 +1384,7 @@ module WebCalTides
                     e.url         = tide.url
                     e.location    = station.location
                     e.description = credited.event_description(tide) if credited
+                    e.description = otc_credit if otc_credit
                 end
             end
         end
@@ -1352,7 +1503,7 @@ module WebCalTides
     def fetch_current_stations
         complete = true
 
-        stations = current_clients.values.uniq.flat_map do |c|
+        stations = listing_clients(current_clients).flat_map do |c|
             list = c.current_stations
             raise "no station list" unless list
             raise "empty station list" if list.empty?
@@ -1485,23 +1636,13 @@ module WebCalTides
         station = current_stations.select { |s| s.id == id || s.bid == id }.first
         return station if station
 
-        # Fallback to XTide engine
+        # An old XTide/TICON id with an OTC match, or an OTC id search doesn't list
+        station = otc_station_for('currents', id)
+        return station if station
+
+        # Fallback to XTide engine (with OTC on, old ids without an OTC match)
         xtide = current_clients(:xtide)
-        if xtide.respond_to?(:engine)
-            if data = xtide.engine.station_data(id, 'current').presence
-                return Models::Station.from_hash({
-                    'name' => data['name'],
-                    'id' => id,
-                    'bid' => id,
-                    'public_id' => id,
-                    'region' => data['region'],
-                    'location' => data['name'],
-                    'provider' => 'xtide',
-                    'type' => data['type']
-                })
-            end
-        end
-        nil
+        legacy_station_for('currents', id) if xtide.respond_to?(:engine)
     end
 
     # nil == any, units == [ mi, km ]
@@ -1565,7 +1706,7 @@ module WebCalTides
     def cache_current_data_for(station, at:, around:)
         return false unless station
 
-        current_data = current_clients(station.provider).current_data_for(station, around)
+        current_data = otc_with_fallback('currents', station) { |s| current_clients(s.provider).current_data_for(s, around) }
 
         # Nothing to cache for an empty list either -- it would serve "no currents" for the month
         if current_data.blank?
@@ -1651,8 +1792,16 @@ module WebCalTides
         cal = Icalendar::Calendar.new
         cal.x_wr_calname = station.name.titleize
 
-        if station.provider.in?(['xtide', 'ticon'])
-            cal.description = "NOT FOR NAVIGATION. This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  The author and the publisher each assume no liability for damages arising from use of these predictions.  They are not certified to be correct, and they do not incorporate the effects of tropical storms, El Niño, seismic events, subsidence, uplift, or changes in global sea level."
+        if station.provider.in?(['xtide', 'ticon', 'otc'])
+            cal.description = HARMONICS_DISCLAIMER
+        end
+
+        # OTC's CC BY 4.0 (and per-source) attribution, with the DOI, on the feed and every event
+        otc_credit = otc_attribution(station, data)
+        if otc_credit
+            otc_desc = "#{otc_credit}\n\n#{HARMONICS_DISCLAIMER}"
+            cal.description = otc_desc
+            cal.append_custom_property('X-WR-CALDESC', otc_desc)
         end
 
         location = "#{station.name} (#{station.bid})"
@@ -1674,6 +1823,7 @@ module WebCalTides
                 e.dtend    = Icalendar::Values::DateTime.new(e.dtstart, tzid: 'GMT')
                 e.url      = station.url + "?id=" + station.bid + "&d=" + date
                 e.location = location if location
+                e.description = otc_credit if otc_credit
             end
         end
 

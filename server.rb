@@ -50,6 +50,15 @@ class Server < ::Sinatra::Base
                 elapsed = (Time.now - start).round(2)
                 $LOG.info "harmonics engine cache warmed in #{elapsed}s"
 
+                # Step 1b: OpenTideConstants release (downloaded into cache/otc on first boot)
+                if WebCalTides.otc_enabled?
+                    $LOG.info "warming OpenTideConstants release"
+                    start = Time.now
+                    WebCalTides.otc_client.datestamp
+                    elapsed = (Time.now - start).round(2)
+                    $LOG.info "OpenTideConstants release warmed in #{elapsed}s"
+                end
+
                 # Step 2: Tide stations cache (loads NOAA, CHS, merges with harmonics)
                 $LOG.info "warming tide stations cache"
                 start = Time.now
@@ -447,7 +456,7 @@ class Server < ::Sinatra::Base
         # subscribers get a feed saying so (see WebCalTides.retired_tide_stations).  Checked first:
         # the station list isn't needed for it, and may still hold it when the CHS listing is degraded.
         retired    = type == "tides" && WebCalTides.retired_tide_station?(id)
-        retired or id.in?(WebCalTides.station_ids) or halt 404
+        retired or WebCalTides.known_station_id?(id, type) or halt 404
         # ?date=YYYYMMDD, for utility but unsupported in UI.  Absent or empty means now; anything
         # else that is malformed (including whitespace) or out of the window is rejected with 422.
         # The window moves with now, so a subscription URL with a fixed date= starts getting 422.

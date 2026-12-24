@@ -1257,10 +1257,11 @@ RSpec.describe 'Licenses popover in the footer', type: :api do
         Nokogiri::HTML(last_response.body).at_css('footer')
     end
 
-    it 'holds the CHS notice and every agency credit, in that order' do
+    it 'holds the OTC credit, the CHS notice and every agency credit, in that order' do
         popover = footer.at_css('#licenses-popover')
         expect(popover['x-show']).to eq('open')
-        expect(popover.css('> p').map { |n| n['id'] }).to eq(%w[chs-credit bsh-credit kartverket-credit linz-credit imi-credit rws-credit])
+        expect(popover.css('> p').map { |n| n['id'] }).to eq(%w[otc-credit chs-credit bsh-credit kartverket-credit linz-credit imi-credit rws-credit])
+        expect(popover.at_css('#otc-credit').text.squish).to include('OpenTideConstants', '10.5281/zenodo.24665685', 'CC BY 4.0')
         expect(popover.at_css('#chs-credit').text.squish).to eq(
             'This product includes data from the Canadian Hydrographic Service of the Department of Fisheries and Oceans. ' \
             'Inclusion does not constitute endorsement by CHS or DFO.'
@@ -1271,7 +1272,7 @@ RSpec.describe 'Licenses popover in the footer', type: :api do
         node = footer
         outside = node.css('p').reject { |p| p.ancestors.any? { |a| a['id'] == 'licenses-popover' } }
         expect(outside).to be_empty
-        expect(node.text.scan('Not for navigation').length).to eq(5)
+        expect(node.text.scan('Not for navigation').length).to eq(6)
     end
 
     it 'opens on tap and keyboard focus, and closes on Escape, a tap outside or focus leaving' do

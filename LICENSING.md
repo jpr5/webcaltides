@@ -28,6 +28,10 @@ Some files in this repository are not covered by the licence above. They keep th
 - `data/ticon.json` (and the `data/latest-ticon.json` symlink): built from TICON-3 and GESLA-4 by `scripts/build_ticon_dataset.rb`, so the terms of those sources apply to it.
 - `data/noaa_station_types.json`: derived from NOAA's tide prediction station list (US Government data).
 
+- `data/otc_legacy_map.json`: old XTide/TICON station ids to OpenTideConstants station ids, built by `scripts/build_otc_legacy_map.rb` from those files and an OpenTideConstants release.
+
 Tide and current predictions that webcaltides fetches at run time (NOAA, CHS, BSH, Kartverket, LINZ, Marine Institute, Rijkswaterstaat) stay under each provider's terms. The site shows the credit lines those terms require.
+
+The OpenTideConstants release that webcaltides downloads at run time (https://opentideconstants.org, doi:10.5281/zenodo.24665685) is under CC BY 4.0, and each constant set under the licence of its source. Every feed predicted from it carries the attribution text the release gives for that station.
 
 If you are not sure whether your use is covered, open an issue.
