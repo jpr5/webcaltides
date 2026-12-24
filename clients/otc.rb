@@ -24,7 +24,7 @@ module Clients
         self.window_size = 13.months
 
         # Bump when the output changes for the same release
-        VERSION = 2
+        VERSION = 3
 
         # OTC country codes (ISO 3166-1 alpha-3) to the names search shows as the region
         COUNTRIES = JSON.parse(File.read(File.expand_path('../data/iso3_countries.json', __dir__))).freeze
@@ -154,15 +154,21 @@ module Clients
 
             # Heights above the station's chart datum where its constants declare one, else above
             # mean sea level, which the feed says ("MSL" in the notes, after every height)
+            # A margin either side, so the high/low filter sees the same neighbours at the window's
+            # ends as anywhere else; the result is cut back to the window after it
+            from = start_time - HILO_MARGIN_S
+            to   = end_time + HILO_MARGIN_S
             notes = nil
             result = begin
-                otc.extremes(st, start: start_time, stop: end_time, datum: "chart", **route)
+                otc.extremes(st, start: from, stop: to, datum: "chart", **route)
             rescue OpenTideConstants::DatumUnavailableError
                 notes = "MSL"
-                otc.extremes(st, start: start_time, stop: end_time, **route)
+                otc.extremes(st, start: from, stop: to, **route)
             end
 
-            result.items.map do |e|
+            items = self.class.hilo_filter(result.items).select { |e| start_time <= e.time && e.time < end_time }
+
+            items.map do |e|
                 Models::TideData.new(
                     type: e.type == :high ? 'High' : 'Low',
                     units: 'm',
@@ -239,6 +245,53 @@ module Clients
             return {} if Array(raw["current_offsets"]).any?
 
             raise OpenTideConstants::NoConstantsError, "#{st.station_id} has only flagged or fallback current constants"
+        end
+
+        # NOAA leaves the small high/low pairs of a stand (slack water at high or low tide) out of
+        # its published highs and lows; the gem gives every turning point.  The rule here was
+        # worked out from NOAA's highs and lows against OTC's extremes for 3,226 stations, Jan 4-10
+        # 2027 (PR #76).  A high and the next low (or a low and the next high) are a small pair
+        # when they are less than 0.03 m apart in height and less than 120 minutes apart, or less
+        # than 0.001 m and 150 minutes apart.  Small pairs less than 44 minutes apart go first, the
+        # shortest first; then, going forward in time, each small pair goes, and the pair before
+        # it is looked at again.  A subordinate station is filtered the same way, after its
+        # offsets: NOAA keeps a small reference pair that different high and low offsets make big.
+        HILO_RANGE_M       = 0.03
+        HILO_GAP_MIN       = 120
+        HILO_FLAT_RANGE_M  = 0.001
+        HILO_FLAT_GAP_MIN  = 150
+        HILO_SHORT_GAP_MIN = 44
+        HILO_MARGIN_S      = 12 * 3600
+
+        # The extremes (anything with time, type and height_m, in time order) without the small
+        # pairs NOAA leaves out
+        def self.hilo_filter(items)
+            kept = items.dup
+            minute = ->(e) { (e.time.to_r / 60).round }
+            gap    = ->(i) { minute.call(kept[i + 1]) - minute.call(kept[i]) }
+            small  = lambda do |i|
+                a, b = kept[i], kept[i + 1]
+                next false if a.type == b.type
+                range = (a.height_m - b.height_m).abs
+                (range < HILO_RANGE_M && gap.call(i) < HILO_GAP_MIN) || (range < HILO_FLAT_RANGE_M && gap.call(i) < HILO_FLAT_GAP_MIN)
+            end
+
+            loop do
+                short = (0...kept.size - 1).select { |i| small.call(i) && gap.call(i) < HILO_SHORT_GAP_MIN }
+                break if short.empty?
+                kept.slice!(short.min_by { |i| gap.call(i) }, 2)
+            end
+
+            i = 0
+            while i < kept.size - 1
+                if small.call(i)
+                    kept.slice!(i, 2)
+                    i = [i - 1, 0].max
+                else
+                    i += 1
+                end
+            end
+            kept
         end
 
         private
