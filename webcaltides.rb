@@ -992,7 +992,8 @@ module WebCalTides
     TIDE_STATIONS_RETRY = 1.hour
 
     # Returns [stations, complete]; complete is false if any provider failed (logged).  Each
-    # provider is isolated so one upstream outage doesn't take down search for every region.
+    # provider is isolated so one upstream outage doesn't take down search for every region.  A
+    # provider that fails during a rebuild keeps the stations it has in the list in memory.
     def fetch_tide_stations
         complete = true
 
@@ -1007,9 +1008,13 @@ module WebCalTides
             end
             list
         rescue => e
-            logger.error "!! failed to get tide station list from #{c.class.name}, leaving it out: #{e.class} - #{e.message}"
+            # The client's names are its stations' providers (the harmonics client has two)
+            providers = tide_clients.select { |_, client| client.equal?(c) }.keys.map(&:to_s)
+            kept      = Array(@tide_stations).select { |s| providers.include?(s.provider) }
+            action    = kept.any? ? "keeping its #{kept.length} stations from the last list" : "leaving it out"
+            logger.error "!! failed to get tide station list from #{c.class.name}, #{action}: #{e.class} - #{e.message}"
             complete = false
-            []
+            kept
         end
 
         return stations, complete
@@ -1473,8 +1478,14 @@ module WebCalTides
 
     # Build region mapping by finding nearest NOAA tide station for each current station.
     # Uses spatial grid indexing to avoid O(n×m) brute force search (~23x speedup: 46s → ~2s).
+    # nil, and nothing saved, when the tide station list has no NOAA stations (their fetch failed).
     def build_noaa_current_regions(noaa_current_stations)
         noaa_tide_stations = tide_stations.select { |s| s.provider == 'noaa' }
+        if noaa_tide_stations.empty?
+            logger.warn "no NOAA tide stations to build the NOAA current region mapping from"
+            return nil
+        end
+
         logger.info "building NOAA current region mapping (#{noaa_current_stations.size} currents, #{noaa_tide_stations.size} tides)"
 
         # Build spatial grid index for fast nearest-neighbor lookups
@@ -1569,6 +1580,7 @@ module WebCalTides
         return stations, complete
     end
 
+    # Returns the stations, or nil (stations unchanged) if there is nothing to take the regions from
     def enrich_current_stations(stations)
         # Enrich NOAA current stations with region data
         # (NOAA currents API doesn't provide state/region info, but tide stations do)
@@ -1582,7 +1594,7 @@ module WebCalTides
                 region_map = region_data['regions'] || {}
                 logger.info "enriching #{noaa_current_stations.size} NOAA current stations from cached regions (#{region_map.size} mappings)"
             else
-                region_map = build_noaa_current_regions(noaa_current_stations)
+                region_map = build_noaa_current_regions(noaa_current_stations) or return nil
             end
 
             noaa_current_stations.each do |cs|
@@ -1599,7 +1611,10 @@ module WebCalTides
             return false
         end
 
-        enrich_current_stations(stations)
+        unless enrich_current_stations(stations)
+            logger.warn "not caching a current station list without NOAA regions at #{at}"
+            return false
+        end
 
         logger.debug "storing current station list at #{at}"
         cache_write(at, stations.map(&:to_h).to_json, capped: false)
@@ -1630,7 +1645,7 @@ module WebCalTides
                             return @current_stations
                         end
                         logger.warn "serving incomplete current station list (#{stations.length} stations) uncached, rebuilding after #{@current_stations_retry_at}"
-                        return @current_stations = enrich_current_stations(stations)
+                        return @current_stations = enrich_current_stations(stations) || stations
                     end
 
                     # A list that could not be written (e.g. a full volume) is served from memory below

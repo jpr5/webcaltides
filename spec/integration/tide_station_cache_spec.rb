@@ -120,6 +120,26 @@ RSpec.describe 'Tide station cache and tide data cache', :aggregate_failures do
             end
         end
 
+        it "keeps a provider's stations from the last list when it fails during a rebuild, still uncached" do
+            allow(bsh).to receive(:tide_stations).and_raise(Errno::ECONNREFUSED)
+            start = Time.current.utc
+            expect(WebCalTides.tide_stations.map(&:id)).to eq(['NOAA1'])
+
+            # BSH is back, but NOAA fails this time
+            allow(bsh).to receive(:tide_stations).and_return([bsh_station])
+            allow(noaa).to receive(:tide_stations).and_raise(Errno::ECONNREFUSED)
+            Timecop.freeze(start + WebCalTides::TIDE_STATIONS_RETRY + 1) do
+                expect(rebuilt_tide_stations.map(&:id)).to contain_exactly('NOAA1', 'DE__717P')
+                expect(station_cache_files).to be_empty
+            end
+
+            allow(noaa).to receive(:tide_stations).and_return([noaa_station])
+            Timecop.freeze(start + 2 * WebCalTides::TIDE_STATIONS_RETRY + 2) do
+                expect(rebuilt_tide_stations.map(&:id)).to contain_exactly('NOAA1', 'DE__717P')
+                expect(station_cache_files).to eq([WebCalTides.tide_station_cache_file])
+            end
+        end
+
         it 'rebuilds an empty cached station list instead of serving it for the quarter' do
             cache_file = WebCalTides.tide_station_cache_file
             File.write(cache_file, '[]')

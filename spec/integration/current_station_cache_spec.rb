@@ -60,6 +60,52 @@ RSpec.describe 'Current station cache', :aggregate_failures do
         end
     end
 
+    context 'when the tide station list has no NOAA stations to take regions from' do
+        let(:noaa_station) { build_station(id: 'BOS1101', bid: 'BOS1101_1', public_id: 'BOS1101', name: 'Boston Harbor', region: 'United States', provider: 'noaa') }
+        let(:noaa_tides)   { double('noaa tides') }
+        let(:bsh_tides)    { double('bsh tides', tide_stations: [build_station(id: 'DE__717P', provider: 'bsh', lat: 53.5, lon: 9.8)]) }
+        let(:tide_clients) { { noaa: noaa_tides, bsh: bsh_tides } }
+
+        def reset_tide_stations
+            %i[@tide_stations @tide_stations_retry_at @tide_stations_rebuild].each { |v| WebCalTides.instance_variable_set(v, nil) }
+        end
+
+        around do |example|
+            reset_tide_stations
+            example.run
+        ensure
+            reset_tide_stations
+        end
+
+        before do
+            allow(WebCalTides).to receive(:tide_clients) { |provider = nil| provider ? tide_clients[provider.to_sym] : tide_clients }
+        end
+
+        it 'saves neither the region map nor the list, and does both once the NOAA tide stations are back' do
+            allow(noaa_tides).to receive(:tide_stations).and_raise(Errno::ECONNREFUSED)
+            allow(noaa).to receive(:current_stations).and_raise(Errno::ECONNREFUSED)
+            start = Time.current.utc
+            WebCalTides.tide_stations
+            WebCalTides.current_stations
+
+            # NOAA is back: the current list rebuild gets the old tide list while that one rebuilds
+            allow(noaa_tides).to receive(:tide_stations).and_return([build_station(id: 'NOAA1', region: 'Massachusetts', provider: 'noaa')])
+            allow(noaa).to receive(:current_stations).and_return([noaa_station])
+            Timecop.freeze(start + WebCalTides::CURRENT_STATIONS_RETRY + 1) do
+                expect(WebCalTides.current_stations.map(&:bid)).to contain_exactly('BOS1101_1', 'XT1')
+                expect(File.exist?(WebCalTides.noaa_current_regions_file)).to be(false)
+                expect(station_cache_files).to be_empty
+                WebCalTides.instance_variable_get(:@tide_stations_rebuild).join(5) or raise 'the tide rebuild did not finish'
+            end
+
+            Timecop.freeze(start + 2 * WebCalTides::CURRENT_STATIONS_RETRY + 2) do
+                expect(WebCalTides.current_stations.find { |s| s.bid == 'BOS1101_1' }.region).to eq('Massachusetts')
+                expect(File.exist?(WebCalTides.noaa_current_regions_file)).to be(true)
+                expect(station_cache_files).to eq([WebCalTides.current_station_cache_file])
+            end
+        end
+    end
+
     it 'does not cache an empty list when every provider comes back empty' do
         allow(noaa).to receive(:current_stations).and_return([])
         allow(xtide).to receive(:current_stations).and_return([])
