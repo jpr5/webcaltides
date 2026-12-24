@@ -144,37 +144,43 @@ RSpec.describe 'OpenTideConstants' do
             end
         end
 
-        describe '#keep_legacy?' do
-            let(:release) { double(:release) }
+        describe '.keep_legacy? and .keep_legacy_id? (data/otc_keep_legacy.json)' do
+            ANCHORAGE_OTC = 'OTC-f89ce06f'
 
-            before do
-                allow(gem_client).to receive(:release).and_return(release)
-                allow(release).to receive(:station_by_alias).and_return(nil)
-                allow(release).to receive(:station_by_alias).with('noaa', '9455920').and_return(double(station_id: 'OTC-aaaa0000'))
+            def entry(id, kind: 'tide', offsets: nil)
+                OpenTideConstants::Release::Entry.new.tap do |e|
+                    e.station_id = id
+                    e.kind = kind
+                    e.offsets = offsets
+                end
             end
 
-            it 'keeps a station in data/otc_keep_legacy.json (Anchorage, NOAA 9455920) on the XTide/TICON engine' do
-                expect(client.keep_legacy?(otc_station(aliases: { noaa: ['9455920'] }))).to be(true)
-                entry = OpenTideConstants::Release::Entry.new
-                entry.aliases = { 'noaa' => ['9455920'] }
-                expect(client.keep_legacy?(entry)).to be(true)
+            it 'keeps old ids on the list, tides and currents, on the XTide/TICON engine' do
+                expect(described_class.keep_legacy_id?('tides', 'X4e1e37c')).to be(true)   # Anchorage
+                expect(described_class.keep_legacy_id?('currents', 'X13fcd23')).to be(true) # Salem River entrance
+                expect(described_class.keep_legacy_id?('tides', 'X13fcd23')).to be(false)
+                expect(described_class.keep_legacy_id?('tides', 'X039ff8f')).to be(false)  # Distant Island
             end
 
-            it 'keeps a subordinate station whose reference station is kept' do
-                sub = otc_station(raw: { 'subordinate_offsets' => { 'reference_station_id' => 'OTC-aaaa0000' } }, aliases: { noaa: ['9999999'] })
-                entry = OpenTideConstants::Release::Entry.new
-                entry.aliases = {}
-                entry.offsets = { 'reference_station_id' => 'OTC-aaaa0000' }
-
-                expect(client.keep_legacy?(sub)).to be(true)
-                expect(client.keep_legacy?(entry)).to be(true)
+            it "keeps a kept tide id's OTC station, as a Station and as an index entry" do
+                expect(described_class.keep_legacy?(otc_station(id: ANCHORAGE_OTC))).to be(true)
+                expect(described_class.keep_legacy?(entry(ANCHORAGE_OTC))).to be(true)
             end
 
-            it 'leaves every other station on OTC' do
-                expect(client.keep_legacy?(otc_station(aliases: { noaa: ['9468756'] }))).to be(false)
-                expect(client.keep_legacy?(otc_station)).to be(false)
+            it 'keeps a subordinate station on a kept reference station marked "subordinates"' do
+                sub = otc_station(raw: { 'subordinate_offsets' => { 'reference_station_id' => ANCHORAGE_OTC } })
+
+                expect(described_class.keep_legacy?(sub)).to be(true)
+                expect(described_class.keep_legacy?(entry('OTC-0000abcd', offsets: { 'reference_station_id' => ANCHORAGE_OTC }))).to be(true)
+            end
+
+            it 'leaves every other station on OTC, and never keeps an OTC current station' do
+                expect(described_class.keep_legacy?(otc_station)).to be(false)
                 other = otc_station(raw: { 'subordinate_offsets' => { 'reference_station_id' => 'OTC-d77f0463' } })
-                expect(client.keep_legacy?(other)).to be(false)
+                expect(described_class.keep_legacy?(other)).to be(false)
+                # Nome is kept by its old id, but not "subordinates": its subordinates stay on OTC
+                expect(described_class.keep_legacy?(entry('OTC-0000abcd', offsets: { 'reference_station_id' => 'OTC-d3a0386e' }))).to be(false)
+                expect(described_class.keep_legacy?(entry('OTC-b452a9f1', kind: 'current'))).to be(false)
             end
         end
 
@@ -194,23 +200,30 @@ RSpec.describe 'OpenTideConstants' do
             allow(WebCalTides).to receive(:tide_stations).and_return([])
             allow(otc).to receive(:station).and_return(nil)
             allow(otc).to receive(:station).with('OTC-0000abcd').and_return(otc_station)
-            allow(otc).to receive(:keep_legacy?).and_return(false)
         end
 
-        it 'serves an old id of a kept station (data/otc_keep_legacy.json) from the XTide/TICON engine' do
-            legacy = build_station(id: 'X1234567', provider: 'xtide')
-            allow(otc).to receive(:keep_legacy?).and_return(true)
-            allow(WebCalTides).to receive(:legacy_station_for).with('tides', 'X1234567').and_return(legacy)
+        it 'serves a kept old tide or current id (data/otc_keep_legacy.json) from the XTide/TICON engine' do
+            map['tides']['X4e1e37c'] = 'OTC-f89ce06f'
+            map['currents']['X13fcd23'] = 'OTC-b452a9f1'
+            tide = build_station(id: 'X4e1e37c', provider: 'xtide')
+            current = build_station(id: 'X13fcd23', bid: 'X13fcd23', provider: 'xtide')
+            allow(WebCalTides).to receive(:current_stations).and_return([])
+            allow(WebCalTides).to receive(:legacy_station_for).with('tides', 'X4e1e37c').and_return(tide)
+            allow(WebCalTides).to receive(:legacy_station_for).with('currents', 'X13fcd23').and_return(current)
 
-            expect(WebCalTides.tide_station_for('X1234567')).to eq(legacy)
+            expect(WebCalTides.legacy_otc_id('tides', 'X4e1e37c')).to be_nil
+            expect(WebCalTides.legacy_otc_id('currents', 'X13fcd23')).to be_nil
+            expect(WebCalTides.tide_station_for('X4e1e37c')).to eq(tide)
+            expect(WebCalTides.current_station_for('X13fcd23')).to eq(current)
+            expect(otc).not_to have_received(:station).with('OTC-f89ce06f')
         end
 
-        it 'serves the OTC id of a kept station from the XTide/TICON engine, by its old id' do
-            legacy = build_station(id: 'X1234567', provider: 'xtide')
-            allow(otc).to receive(:keep_legacy?).and_return(true)
-            allow(WebCalTides).to receive(:legacy_station_for).with('tides', 'X1234567').and_return(legacy)
+        it 'serves the OTC id of a kept tide station from the XTide/TICON engine, by its kept old id' do
+            legacy = build_station(id: 'X4e1e37c', provider: 'xtide')
+            allow(otc).to receive(:station).with('OTC-f89ce06f').and_return(otc_station(id: 'OTC-f89ce06f'))
+            allow(WebCalTides).to receive(:legacy_station_for).with('tides', 'X4e1e37c').and_return(legacy)
 
-            expect(WebCalTides.tide_station_for('OTC-0000abcd')).to eq(legacy)
+            expect(WebCalTides.tide_station_for('OTC-f89ce06f')).to eq(legacy)
         end
 
         it 'serves an old XTide id that maps to OTC from OTC, keeping the old id' do

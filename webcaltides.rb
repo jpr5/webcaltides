@@ -324,9 +324,10 @@ module WebCalTides
     end
 
     # The OTC station id for an old XTide/TICON id that subscribers' URLs hold, or nil (then the
-    # id stays on the XTide/TICON engine)
+    # id stays on the XTide/TICON engine).  An id in data/otc_keep_legacy.json stays there too.
     def legacy_otc_id(type, id)
         return nil unless otc_enabled?
+        return nil if Clients::Otc.keep_legacy_id?(type, id)
 
         legacy_otc_map.fetch(type, {})[id]
     end
@@ -340,7 +341,7 @@ module WebCalTides
         otc_id = legacy_otc_id(type, id) || (id.start_with?('OTC-') ? id : nil) or return nil
         st = otc_client.station(otc_id) or return nil
         return nil unless st.kind == (type == 'tides' ? :tide : :current)
-        return kept_legacy_station_for(type, id, st.station_id) if otc_client.keep_legacy?(st)
+        return kept_legacy_station_for(type, id, st.station_id) if Clients::Otc.keep_legacy?(st)
 
         Models::Station.new(
             name: st.name, alternate_names: [], id: id, public_id: st.station_id,
@@ -353,15 +354,14 @@ module WebCalTides
         nil
     end
 
-    # A station OTC has but that stays on the XTide/TICON engine (data/otc_keep_legacy.json,
-    # Clients::Otc#keep_legacy?): the engine's station for an old id, or for an OTC id the old
-    # id that maps to it (an XTide id first), or nil
+    # An OTC station that stays on the XTide/TICON engine (data/otc_keep_legacy.json,
+    # Clients::Otc.keep_legacy?): the engine's station for an old id, or for an OTC id the kept
+    # old id of that station, else an old id that maps to it (an XTide id first), or nil
     def kept_legacy_station_for(type, id, otc_id)
-        unless id.start_with?('OTC-')
-            return legacy_station_for(type, id)
-        end
+        return legacy_station_for(type, id) unless id.start_with?('OTC-')
 
-        old_ids = legacy_otc_map.fetch(type, {}).select { |_, v| v == otc_id }.keys
+        kept    = Clients::Otc::KEEP_LEGACY.fetch(type, {}).select { |_, e| e['otc'] == otc_id }.keys
+        old_ids = kept.presence || legacy_otc_map.fetch(type, {}).select { |_, v| v == otc_id }.keys
         old_id  = old_ids.min_by { |k| [k.start_with?('X') ? 0 : 1, k] } or return nil
         legacy_station_for(type, old_id)
     end

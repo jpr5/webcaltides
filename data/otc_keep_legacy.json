@@ -1,6 +1,458 @@
 {
-  "about": "NOAA tide station ids that stay on the XTide/TICON engine although OTC has them, because OTC predicts them worse than XTide did. A station whose OTC subordinate offsets use one of these as the reference station stays too. Remove an id when an OTC release fixes it (check with scripts/compare_noaa_predictions.rb).",
-  "noaa": {
-    "9455920": "Anchorage, AK: OTC 6.5 min / 13.1 cm max error vs NOAA, XTide 1.4 min / 2.9 cm (Jan 4-10, 2027). NOAA lists no subordinate station on it."
+  "about": "Old XTide ids that stay on the XTide/TICON engine although data/otc_legacy_map.json maps them to OTC, because OTC predicts them worse than XTide did (vs NOAA predictions, Jan 4-10 2027, OTC release 20261223: max time error over XTide + 1 min, max height over XTide + 1 cm or speed over + 0.1 kn, or more missing or extra events than XTide). The OTC station of a kept tide id is also left out of search, and its OTC id is served by the old id; \"subordinates\": true keeps OTC subordinate stations on that reference station too. Currents keep only the old id (the OTC station can be another station). Remove an entry when an OTC release fixes it.",
+  "tides": {
+    "X048367e": {
+      "noaa": "9462239",
+      "otc": "OTC-c5e8432f",
+      "name": "Applegate Cove, Chuginadak Island, Aleutian Islands, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 2 extra; XTide 95.6 min / 1.20 cm, 0 missing, 0 extra"
+    },
+    "X04f6a8c": {
+      "noaa": "9462465",
+      "otc": "OTC-f8e97bf3",
+      "name": "Otter Point, Umnak Island, Alaska",
+      "why": "extra: OTC 0.5 min / 0.00 cm, 0 missing, 2 extra; XTide 36.5 min / 0.95 cm, 0 missing, 0 extra"
+    },
+    "X15af80c": {
+      "noaa": "TWC2229",
+      "otc": "OTC-25eb3b15",
+      "name": "Amukta Island, north side, Aleutian Islands, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 2 extra; XTide 95.6 min / 1.06 cm, 0 missing, 0 extra"
+    },
+    "X1d8192c": {
+      "noaa": "9468216",
+      "otc": "OTC-99c58ce8",
+      "name": "Niyrakpak Lagoon entrance, St. Lawrence Island, Alaska",
+      "why": "height+extra: OTC 1.3 min / 7.50 cm, 0 missing, 2 extra; XTide 67.1 min / 0.58 cm, 0 missing, 0 extra"
+    },
+    "X26b2589": {
+      "noaa": "TWC2193",
+      "otc": "OTC-c1f284c9",
+      "name": "Eagle Bay, Unalaska Island, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 2 extra; XTide 36.5 min / 1.59 cm, 0 missing, 0 extra"
+    },
+    "X26ed53e": {
+      "noaa": "8655151",
+      "otc": "OTC-dc7f7cef",
+      "name": "Cedar Island, Pamlico Sound, North Carolina",
+      "why": "extra: OTC 0.6 min / 0.00 cm, 0 missing, 8 extra; XTide 151.0 min / 0.43 cm, 2 missing, 0 extra"
+    },
+    "X3470251": {
+      "noaa": "9462637",
+      "otc": "OTC-f359a2cf",
+      "name": "Udagak Strait, Unalaska Island, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 2 extra; XTide 36.5 min / 1.47 cm, 0 missing, 0 extra"
+    },
+    "X3789e4a": {
+      "noaa": "9462367",
+      "otc": "OTC-089c366e",
+      "name": "Driftwood Bay, Umnak Island, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 2 extra; XTide 36.5 min / 1.47 cm, 0 missing, 0 extra"
+    },
+    "X3841a87": {
+      "noaa": "8771165",
+      "otc": "OTC-46ec3578",
+      "name": "Goat Island, Galveston Bay, Texas",
+      "why": "extra: OTC 0.4 min / 0.10 cm, 0 missing, 8 extra; XTide 168.1 min / 1.20 cm, 0 missing, 2 extra"
+    },
+    "X43c83c2": {
+      "noaa": "8725745",
+      "otc": "OTC-5d5d5d7f",
+      "name": "Locust Point, Hog Island, Charlotte Harbor, Florida",
+      "why": "extra: OTC 0.6 min / 0.00 cm, 0 missing, 4 extra; XTide 25.0 min / 0.99 cm, 0 missing, 0 extra"
+    },
+    "X4e1e37c": {
+      "noaa": "9455920",
+      "otc": "OTC-f89ce06f",
+      "name": "Anchorage, Knik Arm, Cook Inlet, Alaska",
+      "why": "time+height: OTC 6.5 min / 13.10 cm, 0 missing, 0 extra; XTide 1.4 min / 2.90 cm, 0 missing, 0 extra",
+      "subordinates": true
+    },
+    "X4fac4c3": {
+      "noaa": "9462620",
+      "otc": "OTC-088a10ef",
+      "name": "Unalaska, Dutch Harbor, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 4 extra; XTide 36.5 min / 1.13 cm, 0 missing, 2 extra"
+    },
+    "X59eef37": {
+      "noaa": "8770475",
+      "otc": "OTC-198c25fa",
+      "name": "Sabine Naches Canal, Port Arthur, Texas",
+      "why": "extra: OTC 0.6 min / 0.10 cm, 0 missing, 6 extra; XTide 179.8 min / 0.68 cm, 0 missing, 0 extra"
+    },
+    "X5b2911e": {
+      "noaa": "9462501",
+      "otc": "OTC-3e853897",
+      "name": "Chernofski Harbor, Unalaska Island, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 2 extra; XTide 36.5 min / 1.13 cm, 0 missing, 0 extra"
+    },
+    "X5c06f63": {
+      "noaa": "8769858",
+      "otc": "OTC-d1a0afe2",
+      "name": "East Sabine Lake, Louisiana",
+      "why": "extra: OTC 0.5 min / 0.00 cm, 0 missing, 8 extra; XTide 174.8 min / 0.78 cm, 0 missing, 4 extra"
+    },
+    "X5f0ae0a": {
+      "noaa": "9462317",
+      "otc": "OTC-c00bcdcc",
+      "name": "Adugak Island, Aleutian Islands, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 2 extra; XTide 36.5 min / 1.13 cm, 0 missing, 0 extra"
+    },
+    "X62ab88f": {
+      "noaa": "TWC2187",
+      "otc": "OTC-ce50c0f7",
+      "name": "Kashega Bay, Unalaska Island, Alaska",
+      "why": "extra: OTC 0.5 min / 0.00 cm, 0 missing, 2 extra; XTide 36.5 min / 1.20 cm, 0 missing, 0 extra"
+    },
+    "X6522e0f": {
+      "noaa": "9462354",
+      "otc": "OTC-3cc61900",
+      "name": "Okee Bay, Umnak Island, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 2 extra; XTide 36.5 min / 1.08 cm, 0 missing, 0 extra"
+    },
+    "X655d7c4": {
+      "noaa": "TWC2223",
+      "otc": "OTC-b40efd97",
+      "name": "Herbert Island, west side, Aleutian Islands, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 2 extra; XTide 95.6 min / 1.30 cm, 0 missing, 0 extra"
+    },
+    "X6637e03": {
+      "noaa": "9462408",
+      "otc": "OTC-e5f88d8f",
+      "name": "Inanudak Bay, Umnak Island, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 2 extra; XTide 36.5 min / 1.03 cm, 0 missing, 0 extra"
+    },
+    "X73a6bca": {
+      "noaa": "8720832",
+      "otc": "OTC-4f304f65",
+      "name": "Welaka, St. Johns River, Florida",
+      "why": "extra: OTC 0.6 min / 0.10 cm, 0 missing, 26 extra; XTide 15.6 min / 0.57 cm, 0 missing, 22 extra"
+    },
+    "X7f6eb0c": {
+      "noaa": "9462691",
+      "otc": "OTC-4c884f76",
+      "name": "Akutan Harbor, Akutan Island, Aleutian Islands, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 4 extra; XTide 36.5 min / 1.20 cm, 0 missing, 2 extra"
+    },
+    "X80ef816": {
+      "noaa": "9463058",
+      "otc": "OTC-8ffb56fd",
+      "name": "Grant Point, Izembek Lagoon, Bristol Bay, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 2 extra; XTide 36.5 min / 1.32 cm, 0 missing, 0 extra"
+    },
+    "X82392f3": {
+      "noaa": "8767911",
+      "otc": "OTC-d8d0046d",
+      "name": "East Calcasieu Lake, Louisiana",
+      "why": "extra: OTC 0.6 min / 0.10 cm, 0 missing, 12 extra; XTide 14.4 min / 0.92 cm, 0 missing, 10 extra"
+    },
+    "X8642207": {
+      "noaa": "TWC2175",
+      "otc": "OTC-03845c86",
+      "name": "Malga Bay, Unalga Island, Aleutian Islands, Alaska",
+      "why": "extra: OTC 0.5 min / 0.00 cm, 0 missing, 2 extra; XTide 36.5 min / 0.90 cm, 0 missing, 0 extra"
+    },
+    "X86dfdb2": {
+      "noaa": "9462641",
+      "otc": "OTC-41d5f08d",
+      "name": "English Bay, Unalaska Island, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 2 extra; XTide 36.5 min / 0.83 cm, 0 missing, 0 extra"
+    },
+    "X8b37719": {
+      "noaa": "9462557",
+      "otc": "OTC-485ed386",
+      "name": "Kuliliak Bay, Unalaska Island, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 2 extra; XTide 36.5 min / 1.59 cm, 0 missing, 0 extra"
+    },
+    "X8c0feb4": {
+      "noaa": "8725577",
+      "otc": "OTC-6215b80c",
+      "name": "Port Boca Grande, Charlotte Harbor, Florida",
+      "why": "extra: OTC 0.6 min / 0.10 cm, 0 missing, 4 extra; XTide 8.0 min / 0.48 cm, 0 missing, 2 extra"
+    },
+    "X8ebe991": {
+      "noaa": "8771722",
+      "otc": "OTC-3611a3c0",
+      "name": "Jamaica Beach, Texas",
+      "why": "extra: OTC 0.4 min / 0.00 cm, 0 missing, 14 extra; XTide 179.1 min / 1.07 cm, 3 missing, 3 extra"
+    },
+    "X961a347": {
+      "noaa": "8728669",
+      "otc": "OTC-1c0acfae",
+      "name": "St. George Island, Sikes Cut, St. George Sound, Florida",
+      "why": "extra: OTC 0.5 min / 0.00 cm, 0 missing, 2 extra; XTide 19.6 min / 0.34 cm, 0 missing, 0 extra"
+    },
+    "X9a2670c": {
+      "noaa": "9468123",
+      "otc": "OTC-2b8f49ac",
+      "name": "Fossil River entrance, St. Lawrence Island, Alaska",
+      "why": "height+extra: OTC 1.3 min / 10.20 cm, 0 missing, 2 extra; XTide 67.1 min / 0.84 cm, 0 missing, 0 extra"
+    },
+    "Xa0d6021": {
+      "noaa": "9462144",
+      "otc": "OTC-78301185",
+      "name": "North side, Yunaska Island, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 2 extra; XTide 95.6 min / 1.13 cm, 0 missing, 0 extra"
+    },
+    "Xa3c5a51": {
+      "noaa": "9462554",
+      "otc": "OTC-3fb70dca",
+      "name": "Skan Bay, Unalaska Island, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 2 extra; XTide 36.5 min / 1.15 cm, 0 missing, 0 extra"
+    },
+    "Xaa4767c": {
+      "noaa": "9462573",
+      "otc": "OTC-fad142e1",
+      "name": "Raven Bay, Unalaska Island, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 2 extra; XTide 36.5 min / 1.64 cm, 0 missing, 0 extra"
+    },
+    "Xb101190": {
+      "noaa": "9462944",
+      "otc": "OTC-379c04ae",
+      "name": "St. Catherine Cove, Unimak Island, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 2 extra; XTide 36.5 min / 1.32 cm, 0 missing, 0 extra"
+    },
+    "Xb4219d0": {
+      "noaa": "8653244",
+      "otc": "OTC-17e746e0",
+      "name": "Pungo River, Route 45, North Carolina",
+      "why": "extra: OTC 0.6 min / 0.00 cm, 0 missing, 2 extra; XTide 50.1 min / 1.01 cm, 0 missing, 0 extra"
+    },
+    "Xb67b575": {
+      "noaa": "9462606",
+      "otc": "OTC-5453664c",
+      "name": "Kisselen Bay, Beaver Inlet, Unalaska Island, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 2 extra; XTide 36.5 min / 1.52 cm, 0 missing, 0 extra"
+    },
+    "Xd1d3af5": {
+      "noaa": "9462582",
+      "otc": "OTC-d1be456c",
+      "name": "Usof Bay, Unalaska Island, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 2 extra; XTide 36.5 min / 1.71 cm, 0 missing, 0 extra"
+    },
+    "Xd3c4ff7": {
+      "noaa": "8765994",
+      "otc": "OTC-f3d751bb",
+      "name": "Schooner Bayou, Vermillion Bay, Louisiana",
+      "why": "extra: OTC 0.6 min / 0.00 cm, 0 missing, 8 extra; XTide 5.1 min / 0.31 cm, 0 missing, 0 extra"
+    },
+    "Xd43fa2d": {
+      "noaa": "8728819",
+      "otc": "OTC-1a138e37",
+      "name": "Lake Wimico, Florida",
+      "why": "extra: OTC 0.6 min / 0.00 cm, 0 missing, 4 extra; XTide 23.6 min / 0.73 cm, 2 missing, 0 extra"
+    },
+    "Xd4ae6ba": {
+      "noaa": "9759173",
+      "otc": "OTC-f3f8ffeb",
+      "name": "Boquerón, Puerto Rico",
+      "why": "extra: OTC 0.6 min / 0.10 cm, 0 missing, 4 extra; XTide 35.5 min / 0.50 cm, 0 missing, 2 extra"
+    },
+    "Xd52d9aa": {
+      "noaa": "9462398",
+      "otc": "OTC-ff51242e",
+      "name": "Kigul Island, Umnak Island, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 2 extra; XTide 36.5 min / 1.47 cm, 0 missing, 0 extra"
+    },
+    "Xd839c89": {
+      "noaa": "9462161",
+      "otc": "OTC-99224242",
+      "name": "East Cove, Yunaska Island, Alaska",
+      "why": "extra: OTC 0.5 min / 0.00 cm, 0 missing, 2 extra; XTide 95.6 min / 0.95 cm, 0 missing, 0 extra"
+    },
+    "Xd864be2": {
+      "noaa": "8764044",
+      "otc": "OTC-f80c2910",
+      "name": "Tesoro Marine Term., Atchafalaya River, Louisiana",
+      "why": "extra: OTC 0.5 min / 0.00 cm, 0 missing, 4 extra; XTide 55.0 min / 0.52 cm, 2 missing, 0 extra"
+    },
+    "Xdb96f9c": {
+      "noaa": "9462987",
+      "otc": "OTC-e4fcedc6",
+      "name": "Amak Island, Bristol Bay, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 2 extra; XTide 36.5 min / 2.38 cm, 0 missing, 0 extra"
+    },
+    "Xdeeb6ee": {
+      "noaa": "9462331",
+      "otc": "OTC-342db1e8",
+      "name": "Cape Sagak, Umnak Island, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 2 extra; XTide 36.5 min / 1.27 cm, 0 missing, 0 extra"
+    },
+    "Xe21bf0d": {
+      "noaa": "9462578",
+      "otc": "OTC-1cc964c2",
+      "name": "Anderson Bay, Unalaska Island, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 2 extra; XTide 36.5 min / 1.20 cm, 0 missing, 0 extra"
+    },
+    "Xe624f11": {
+      "noaa": "9462838",
+      "otc": "OTC-1a8116b2",
+      "name": "Cape Mordvinof, Unimak Island, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 2 extra; XTide 36.5 min / 1.89 cm, 0 missing, 0 extra"
+    },
+    "Xe656e37": {
+      "noaa": "9462611",
+      "otc": "OTC-0b28ecd0",
+      "name": "Dutch Harbor, Amaknak Island, Unalaska Island, Alaska",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 4 extra; XTide 36.5 min / 1.13 cm, 0 missing, 2 extra"
+    },
+    "Xed2c0e9": {
+      "noaa": "8774652",
+      "otc": "OTC-132b86b3",
+      "name": "Bayside, Copano Bay, Texas",
+      "why": "extra: OTC 0.5 min / 0.10 cm, 0 missing, 4 extra; XTide 44.5 min / 0.55 cm, 0 missing, 0 extra"
+    },
+    "Xeff1caa": {
+      "noaa": "9468756",
+      "otc": "OTC-d3a0386e",
+      "name": "Nome, Norton Sound, Alaska",
+      "why": "extra: OTC 0.6 min / 0.00 cm, 0 missing, 4 extra; XTide 71.1 min / 0.73 cm, 0 missing, 2 extra"
+    },
+    "Xf04aa3c": {
+      "noaa": "8770653",
+      "otc": "OTC-22e685e6",
+      "name": "Cypress, San Jacinto River, Galveston Bay, Texas",
+      "why": "extra: OTC 0.5 min / 0.00 cm, 0 missing, 8 extra; XTide 12.3 min / 0.66 cm, 0 missing, 0 extra"
+    },
+    "Xfb34fd6": {
+      "noaa": "9462444",
+      "otc": "OTC-05d981a2",
+      "name": "Bogoslof Island, Aleutian Islands, Alaska",
+      "why": "extra: OTC 0.5 min / 0.00 cm, 0 missing, 6 extra; XTide 36.5 min / 1.20 cm, 0 missing, 4 extra"
+    }
+  },
+  "currents": {
+    "X0d4ee4c": {
+      "noaa": "PCT1296_1",
+      "otc": "OTC-1a75fdf0",
+      "name": "Entrance, 1.1 mi NW of Westport, Grays Harbor, Washington Current",
+      "why": "time+height: OTC 23.4 min / 0.35 kn, 0 missing, 0 extra; XTide 0.6 min / 0.01 kn, 0 missing, 0 extra"
+    },
+    "X13fcd23": {
+      "noaa": "ACT4296_1",
+      "otc": "OTC-b452a9f1",
+      "name": "Salem River entrance, New Jersey Current",
+      "why": "time+height+extra: OTC 148.3 min / 1.02 kn, 0 missing, 1 extra; XTide 0.6 min / 0.01 kn, 0 missing, 0 extra"
+    },
+    "X14658f2_5": {
+      "noaa": "ACT8851_1",
+      "otc": "OTC-7c4e4c70",
+      "name": "Galveston Bay ent. (between jetties) (depth 5 ft), Texas Current",
+      "why": "time+height: OTC 17.4 min / 0.19 kn, 1 missing, 0 extra; XTide 0.6 min / 0.01 kn, 1 missing, 0 extra"
+    },
+    "X27b2852_8": {
+      "noaa": "ACT8856_1",
+      "otc": "OTC-14e250fa",
+      "name": "Bolivar Roads (depth 8 ft), Galveston Bay, Texas Current",
+      "why": "time+height: OTC 16.5 min / 0.22 kn, 0 missing, 0 extra; XTide 0.6 min / 0.01 kn, 0 missing, 0 extra"
+    },
+    "X3a4a738_10": {
+      "noaa": "ACT1216_1",
+      "otc": "OTC-ddcafc2e",
+      "name": "East Boston, Pier 10, southeast of (depth 10 ft), Massachusetts Current",
+      "why": "time+height: OTC 95.3 min / 0.16 kn, 0 missing, 0 extra; XTide 0.5 min / 0.00 kn, 0 missing, 0 extra"
+    },
+    "X5d76370_23": {
+      "noaa": "PCT0361_1",
+      "otc": "OTC-311008ad",
+      "name": "Yerba Buena Island, 0.3 nmi SE of (depth 23 ft), San Francisco Bay, California Current",
+      "why": "time+height: OTC 31.2 min / 0.85 kn, 0 missing, 0 extra; XTide 0.6 min / 0.00 kn, 0 missing, 0 extra"
+    },
+    "X6a47380_3": {
+      "noaa": "STX1812_2",
+      "otc": "OTC-bb22186e",
+      "name": "ICW Laguna Madre, 2.25 nmi S of Arroyo Colorado Cut (depth 3 ft), Texas Current",
+      "why": "time: OTC 2.4 min / 0.01 kn, 0 missing, 0 extra; XTide 1.1 min / 0.01 kn, 0 missing, 0 extra"
+    },
+    "X75745c3_5": {
+      "noaa": "PCT0036_1",
+      "otc": "OTC-358298e2",
+      "name": "Ballast Point, south of (depth 5 ft), San Diego Bay, California Current",
+      "why": "time+height: OTC 123.6 min / 1.86 kn, 0 missing, 0 extra; XTide 0.6 min / 0.01 kn, 0 missing, 0 extra"
+    },
+    "X7c4fb88": {
+      "noaa": "PCT0301_1",
+      "otc": "OTC-445960b6",
+      "name": "Alcatraz Island, south of, San Francisco Bay, California Current",
+      "why": "time+height: OTC 84.3 min / 0.51 kn, 0 missing, 0 extra; XTide 0.7 min / 0.01 kn, 0 missing, 0 extra"
+    },
+    "X87074e4": {
+      "noaa": "PCT0041_1",
+      "otc": "OTC-358298e2",
+      "name": "Ballast Point, 100 yards north of, San Diego Bay, California Current",
+      "why": "time+height: OTC 27.6 min / 0.23 kn, 0 missing, 0 extra; XTide 0.6 min / 0.01 kn, 0 missing, 0 extra"
+    },
+    "X9ae5f3a": {
+      "noaa": "ACT8261_1",
+      "otc": "OTC-de9d05ba",
+      "name": "Ft. Taylor, 0.6 mi N of, Key West, Florida Current",
+      "why": "time+height: OTC 43.8 min / 0.58 kn, 0 missing, 0 extra; XTide 0.5 min / 0.01 kn, 0 missing, 0 extra"
+    },
+    "Xa01f049": {
+      "noaa": "ACT2556_1",
+      "otc": "OTC-c6b64683",
+      "name": "Napatree Point, 0.7 mi southwest of, Fishers Island Sound, Rhode Island Current",
+      "why": "time+height: OTC 43.0 min / 0.45 kn, 0 missing, 0 extra; XTide 0.5 min / 0.01 kn, 0 missing, 0 extra"
+    },
+    "Xa11919f": {
+      "noaa": "ACT6656_1",
+      "otc": "OTC-bc60c720",
+      "name": "Ft. Sumter, 0.6 nmi NW of, Charleston Harbor, South Carolina Current",
+      "why": "time+height: OTC 24.5 min / 0.24 kn, 0 missing, 0 extra; XTide 0.5 min / 0.00 kn, 0 missing, 0 extra"
+    },
+    "Xa165ff0": {
+      "noaa": "ACT0626_1",
+      "otc": "OTC-ea0c58ab",
+      "name": "Lincoln Ledge, east of, Kennebec River, Maine Current",
+      "why": "time+height+extra: OTC 86.1 min / 0.55 kn, 0 missing, 1 extra; XTide 0.5 min / 0.01 kn, 0 missing, 0 extra"
+    },
+    "Xa5bc2c9_27": {
+      "noaa": "KOD0907_28",
+      "otc": "OTC-baf247ab",
+      "name": "Ugak Bay entrance (depth 27 ft), Alaska Current",
+      "why": "time: OTC 3.7 min / 0.00 kn, 12 missing, 10 extra; XTide 0.6 min / 0.00 kn, 12 missing, 10 extra"
+    },
+    "Xbb990a9": {
+      "noaa": "PCT0386_1",
+      "otc": "OTC-464e6ac2",
+      "name": "Oakland Harbor, Webster Street, San Francisco Bay, California Current",
+      "why": "time+height: OTC 74.4 min / 0.72 kn, 0 missing, 0 extra; XTide 0.6 min / 0.01 kn, 0 missing, 0 extra"
+    },
+    "Xbc907f6_7": {
+      "noaa": "PCT0666_1",
+      "otc": "OTC-c391c762",
+      "name": "Richmond (depth 7 ft), San Francisco Bay, California Current",
+      "why": "time+height: OTC 16.3 min / 0.24 kn, 0 missing, 0 extra; XTide 0.6 min / 0.01 kn, 0 missing, 0 extra"
+    },
+    "Xc2867f4": {
+      "noaa": "PCT0281_1",
+      "otc": "OTC-7ea17c23",
+      "name": "Golden Gate Bridge, 0.8 mi east of, California Current",
+      "why": "time+height: OTC 43.4 min / 0.85 kn, 0 missing, 0 extra; XTide 0.7 min / 0.01 kn, 0 missing, 0 extra"
+    },
+    "Xca06683_25": {
+      "noaa": "KOD0940_22",
+      "otc": "OTC-a2c03a6f",
+      "name": "East Shuyak Strait entrance (depth 25 ft), Alaska Current",
+      "why": "extra: OTC 86.1 min / 0.07 kn, 5 missing, 14 extra; XTide 86.1 min / 0.07 kn, 5 missing, 11 extra"
+    },
+    "Xcc114aa": {
+      "noaa": "PCT1496_1",
+      "otc": "OTC-b3118543",
+      "name": "Point Wilson, 0.8 mi east of, Admiralty Inlet, Washington Current",
+      "why": "time+height: OTC 96.2 min / 1.34 kn, 0 missing, 0 extra; XTide 0.6 min / 0.01 kn, 0 missing, 0 extra"
+    },
+    "Xe3f6690": {
+      "noaa": "PCT4361_1",
+      "otc": "OTC-8f18de91",
+      "name": "North Inian Pass, middle, Cross Sound, Alaska Current",
+      "why": "time+height: OTC 83.0 min / 3.77 kn, 0 missing, 0 extra; XTide 0.7 min / 0.01 kn, 0 missing, 0 extra"
+    },
+    "Xed13334": {
+      "noaa": "ACT5176_1",
+      "otc": "OTC-5b64c933",
+      "name": "0.2 mi south of, Old Point Comfort, Hampton Roads, Virginia Current",
+      "why": "time+height: OTC 66.7 min / 0.91 kn, 0 missing, 0 extra; XTide 0.5 min / 0.01 kn, 0 missing, 0 extra"
+    }
   }
 }
