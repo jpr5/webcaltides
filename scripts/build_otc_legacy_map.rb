@@ -9,13 +9,18 @@
 #
 # Only OTC stations that its default discovery returns (as search lists them) are matches.
 #
-#   1. noaa:  the XTide station's NOAA id is an OTC station's noaa alias
+#   1. noaa:  the XTide station's NOAA id is an OTC station's noaa alias.  A NOAA current id
+#             names its bin ("ACT8851_1" is bin 1): the OTC station must predict that bin, from
+#             its harmonic bins or its own current offsets, and where it has more than one bin
+#             the bin goes in "current_bins" (the app predicts that bin, not the default one)
 #   2. near:  the nearest OTC station is within NEAR_KM (0.1 km), or within MATCH_KM (1 km) and
-#             the names agree (see names_agree?)
+#             the names agree (see names_agree?).  Not for a current with a NOAA id: OTC has
+#             no station for it, so an OTC current nearby is another NOAA station (XTide's
+#             subordinate currents sit 0.1-1 km from NOAA's reference currents)
 #
 # A current with a depth in its name ("(depth 15 ft)") is mapped only to an OTC current with a
-# single bin, so the depth can't be the wrong one.  Every other old id is left out of the map,
-# and the app serves it from the XTide/TICON engine as before.
+# single harmonic bin, so the depth can't be the wrong one.  Every other old id is left out of
+# the map, and the app serves it from the XTide/TICON engine as before.
 #
 # The old ids are computed as Harmonics::Engine computes them (SHA-256 of the coordinates), and
 # every XTide/TICON station is listed, also those the engine's dedupe merged into another
@@ -112,7 +117,11 @@ entries.each do |st|
              st.offsets.is_a?(Hash) || Array(st.current_offsets).any?
     next unless st.kind && st.lat && st.lon && usable
     bins = Array(st.sets).flat_map { |cs| Array(cs['current_bins']) }.compact.uniq
-    t = { id: st.station_id, kind: st.kind.to_sym, name: st.name, lat: st.lat, lon: st.lon, bins: bins.size }
+    # Every bin the station predicts: its harmonic bins and the bins of its own current offsets
+    # (the index holds bin numbers, or the bin rows themselves)
+    bin_no   = ->(b) { b.is_a?(Hash) ? b['bin'] : b }
+    all_bins = (bins.map(&bin_no) + Array(st.current_offsets).map(&bin_no)).compact.map(&:to_i).uniq
+    t = { id: st.station_id, kind: st.kind.to_sym, name: st.name, lat: st.lat, lon: st.lon, bins: bins.size, all_bins: all_bins }
     targets << t
     Array((st.aliases || {})['noaa']).each { |a| by_noaa[a] << t }
 end
@@ -128,6 +137,7 @@ nearby = lambda do |lat, lon, kind|
 end
 
 map = { tide: {}, current: {} }
+bins_map = {} # old current id => the OTC station's bin, where the station has more than one
 stats = Hash.new(0)
 seen = Set.new
 
@@ -138,22 +148,41 @@ old.each do |o|
 
     match = nil
     how = nil
+    bin = nil
 
     if o[:noaa]
-        cands = (by_noaa[o[:noaa]] + by_noaa[o[:noaa].split('_').first]).uniq.select { |t| t[:kind] == o[:kind] }
+        base, noaa_bin = o[:noaa].split('_')
+        cands = (by_noaa[o[:noaa]] + by_noaa[base]).uniq.select { |t| t[:kind] == o[:kind] }
         if cands.size == 1
             match, how = cands.first, 'noaa'
+            # A NOAA current id names its bin ("ACT8851_1"): only that bin of the OTC station
+            if o[:kind] == :current && noaa_bin
+                if match[:all_bins].include?(noaa_bin.to_i)
+                    bin = noaa_bin.to_i if match[:all_bins].size > 1
+                else
+                    match = nil
+                    stats["#{o[:source]}_current_noaa_bin_missing"] += 1
+                end
+            end
         end
     end
 
-    unless match
+    # A current with a NOAA id that no one OTC current has is another NOAA station than any OTC
+    # current nearby (XTide's subordinate currents sit 0.1-1 km from NOAA's reference currents,
+    # e.g. Salem River ACT4296 and DEB2114): no match by position
+    if !match && !how && o[:kind] == :current && o[:noaa]
+        stats["#{o[:source]}_current_noaa_unmatched"] += 1
+        how = 'none'
+    end
+
+    unless match || how
         d, t = nearby.call(o[:lat], o[:lon], o[:kind]).first
         if t && (d <= NEAR_KM || (d <= MATCH_KM && names_agree?(o[:name], t[:name])))
             match, how = t, 'near'
         end
     end
 
-    # A depth-specific current only to a single-bin OTC current
+    # A depth-specific current only to an OTC current with a single harmonic bin
     if match && o[:kind] == :current && o[:depth] && match[:bins] != 1
         match = nil
         stats["#{o[:source]}_current_depth_ambiguous"] += 1
@@ -161,6 +190,7 @@ old.each do |o|
 
     if match
         map[o[:kind]][o[:id]] = match[:id]
+        bins_map[o[:id]] = bin if bin
         stats["mapped_#{how}"] += 1
         stats["#{o[:source]}_#{o[:kind]}_mapped"] += 1
     else
@@ -178,7 +208,8 @@ doc = {
     'otc_release' => release,
     'stats' => stats.sort.to_h,
     'tides' => map[:tide].sort.to_h,
-    'currents' => map[:current].sort.to_h
+    'currents' => map[:current].sort.to_h,
+    'current_bins' => bins_map.sort.to_h
 }
 File.write(OUT, JSON.pretty_generate(doc) + "\n")
 warn JSON.pretty_generate(doc['stats'])

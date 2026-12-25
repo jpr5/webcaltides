@@ -12,147 +12,38 @@
       "noaa": "9468216",
       "otc": "OTC-99c58ce8",
       "name": "Niyrakpak Lagoon entrance, St. Lawrence Island, Alaska",
-      "why": "height+extra: OTC 1.3 min / 7.50 cm, 0 missing, 2 extra; XTide 67.1 min / 0.58 cm, 0 missing, 0 extra"
+      "why": "height+extra: OTC 1.3 min / 7.50 cm, 0 missing, 2 extra; XTide 67.1 min / 0.58 cm, 0 missing, 0 extra",
+      "cause": "OTC: the gem predicts these subordinate offsets from the first NOAA set of the reference station Nome (OTC-d3a0386e), its refitted seasonal-observed set, not NOAA's published set OTC-d3a0386e/noaa/9468756 that NOAA uses: every height is about 5-7 cm low in January"
     },
     "X9a2670c": {
       "noaa": "9468123",
       "otc": "OTC-2b8f49ac",
       "name": "Fossil River entrance, St. Lawrence Island, Alaska",
-      "why": "height+extra: OTC 1.3 min / 10.20 cm, 0 missing, 2 extra; XTide 67.1 min / 0.84 cm, 0 missing, 0 extra"
+      "why": "height+extra: OTC 1.3 min / 10.20 cm, 0 missing, 2 extra; XTide 67.1 min / 0.84 cm, 0 missing, 0 extra",
+      "cause": "OTC: as Niyrakpak Lagoon (the same reference, Nome)"
     }
   },
   "currents": {
-    "X0d4ee4c": {
-      "noaa": "PCT1296_1",
-      "otc": "OTC-1a75fdf0",
-      "name": "Entrance, 1.1 mi NW of Westport, Grays Harbor, Washington Current",
-      "why": "time+height: OTC 23.4 min / 0.35 kn, 0 missing, 0 extra; XTide 0.6 min / 0.01 kn, 0 missing, 0 extra"
-    },
-    "X13fcd23": {
-      "noaa": "ACT4296_1",
-      "otc": "OTC-b452a9f1",
-      "name": "Salem River entrance, New Jersey Current",
-      "why": "time+height+extra: OTC 148.3 min / 1.02 kn, 0 missing, 1 extra; XTide 0.6 min / 0.01 kn, 0 missing, 0 extra"
-    },
-    "X14658f2_5": {
-      "noaa": "ACT8851_1",
-      "otc": "OTC-7c4e4c70",
-      "name": "Galveston Bay ent. (between jetties) (depth 5 ft), Texas Current",
-      "why": "time+height: OTC 17.4 min / 0.19 kn, 1 missing, 0 extra; XTide 0.6 min / 0.01 kn, 1 missing, 0 extra"
-    },
-    "X27b2852_8": {
-      "noaa": "ACT8856_1",
-      "otc": "OTC-14e250fa",
-      "name": "Bolivar Roads (depth 8 ft), Galveston Bay, Texas Current",
-      "why": "time+height: OTC 16.5 min / 0.22 kn, 0 missing, 0 extra; XTide 0.6 min / 0.01 kn, 0 missing, 0 extra"
-    },
-    "X3a4a738_10": {
-      "noaa": "ACT1216_1",
-      "otc": "OTC-ddcafc2e",
-      "name": "East Boston, Pier 10, southeast of (depth 10 ft), Massachusetts Current",
-      "why": "time+height: OTC 95.3 min / 0.16 kn, 0 missing, 0 extra; XTide 0.5 min / 0.00 kn, 0 missing, 0 extra"
-    },
-    "X5d76370_23": {
-      "noaa": "PCT0361_1",
-      "otc": "OTC-311008ad",
-      "name": "Yerba Buena Island, 0.3 nmi SE of (depth 23 ft), San Francisco Bay, California Current",
-      "why": "time+height: OTC 31.2 min / 0.85 kn, 0 missing, 0 extra; XTide 0.6 min / 0.00 kn, 0 missing, 0 extra"
-    },
     "X6a47380_3": {
       "noaa": "STX1812_2",
       "otc": "OTC-bb22186e",
       "name": "ICW Laguna Madre, 2.25 nmi S of Arroyo Colorado Cut (depth 3 ft), Texas Current",
-      "why": "time: OTC 2.4 min / 0.01 kn, 0 missing, 0 extra; XTide 1.1 min / 0.01 kn, 0 missing, 0 extra"
-    },
-    "X75745c3_5": {
-      "noaa": "PCT0036_1",
-      "otc": "OTC-358298e2",
-      "name": "Ballast Point, south of (depth 5 ft), San Diego Bay, California Current",
-      "why": "time+height: OTC 123.6 min / 1.86 kn, 0 missing, 0 extra; XTide 0.6 min / 0.01 kn, 0 missing, 0 extra"
-    },
-    "X7c4fb88": {
-      "noaa": "PCT0301_1",
-      "otc": "OTC-445960b6",
-      "name": "Alcatraz Island, south of, San Francisco Bay, California Current",
-      "why": "time+height: OTC 84.3 min / 0.51 kn, 0 missing, 0 extra; XTide 0.7 min / 0.01 kn, 0 missing, 0 extra"
-    },
-    "X87074e4": {
-      "noaa": "PCT0041_1",
-      "otc": "OTC-358298e2",
-      "name": "Ballast Point, 100 yards north of, San Diego Bay, California Current",
-      "why": "time+height: OTC 27.6 min / 0.23 kn, 0 missing, 0 extra; XTide 0.6 min / 0.01 kn, 0 missing, 0 extra"
-    },
-    "X9ae5f3a": {
-      "noaa": "ACT8261_1",
-      "otc": "OTC-de9d05ba",
-      "name": "Ft. Taylor, 0.6 mi N of, Key West, Florida Current",
-      "why": "time+height: OTC 43.8 min / 0.58 kn, 0 missing, 0 extra; XTide 0.5 min / 0.01 kn, 0 missing, 0 extra"
-    },
-    "Xa01f049": {
-      "noaa": "ACT2556_1",
-      "otc": "OTC-c6b64683",
-      "name": "Napatree Point, 0.7 mi southwest of, Fishers Island Sound, Rhode Island Current",
-      "why": "time+height: OTC 43.0 min / 0.45 kn, 0 missing, 0 extra; XTide 0.5 min / 0.01 kn, 0 missing, 0 extra"
-    },
-    "Xa11919f": {
-      "noaa": "ACT6656_1",
-      "otc": "OTC-bc60c720",
-      "name": "Ft. Sumter, 0.6 nmi NW of, Charleston Harbor, South Carolina Current",
-      "why": "time+height: OTC 24.5 min / 0.24 kn, 0 missing, 0 extra; XTide 0.5 min / 0.00 kn, 0 missing, 0 extra"
-    },
-    "Xa165ff0": {
-      "noaa": "ACT0626_1",
-      "otc": "OTC-ea0c58ab",
-      "name": "Lincoln Ledge, east of, Kennebec River, Maine Current",
-      "why": "time+height+extra: OTC 86.1 min / 0.55 kn, 0 missing, 1 extra; XTide 0.5 min / 0.01 kn, 0 missing, 0 extra"
+      "why": "time: OTC 2.4 min / 0.01 kn, 0 missing, 0 extra; XTide 1.1 min / 0.01 kn, 0 missing, 0 extra",
+      "cause": "OTC: the right station and bin; the gem places the flat 0.33-0.34 kn floods 1-2.4 min off NOAA's times"
     },
     "Xa5bc2c9_27": {
       "noaa": "KOD0907_28",
       "otc": "OTC-baf247ab",
       "name": "Ugak Bay entrance (depth 27 ft), Alaska Current",
-      "why": "time: OTC 3.7 min / 0.00 kn, 12 missing, 10 extra; XTide 0.6 min / 0.00 kn, 12 missing, 10 extra"
-    },
-    "Xbb990a9": {
-      "noaa": "PCT0386_1",
-      "otc": "OTC-464e6ac2",
-      "name": "Oakland Harbor, Webster Street, San Francisco Bay, California Current",
-      "why": "time+height: OTC 74.4 min / 0.72 kn, 0 missing, 0 extra; XTide 0.6 min / 0.01 kn, 0 missing, 0 extra"
-    },
-    "Xbc907f6_7": {
-      "noaa": "PCT0666_1",
-      "otc": "OTC-c391c762",
-      "name": "Richmond (depth 7 ft), San Francisco Bay, California Current",
-      "why": "time+height: OTC 16.3 min / 0.24 kn, 0 missing, 0 extra; XTide 0.6 min / 0.01 kn, 0 missing, 0 extra"
-    },
-    "Xc2867f4": {
-      "noaa": "PCT0281_1",
-      "otc": "OTC-7ea17c23",
-      "name": "Golden Gate Bridge, 0.8 mi east of, California Current",
-      "why": "time+height: OTC 43.4 min / 0.85 kn, 0 missing, 0 extra; XTide 0.7 min / 0.01 kn, 0 missing, 0 extra"
+      "why": "time: OTC 3.7 min / 0.00 kn, 12 missing, 10 extra; XTide 0.6 min / 0.00 kn, 12 missing, 10 extra",
+      "cause": "OTC: the right station and bin; the gem places one weak 0.12 kn flood (Jan 10 19:53 GMT) 3.7 min early"
     },
     "Xca06683_25": {
       "noaa": "KOD0940_22",
       "otc": "OTC-a2c03a6f",
       "name": "East Shuyak Strait entrance (depth 25 ft), Alaska Current",
-      "why": "extra: OTC 86.1 min / 0.07 kn, 5 missing, 14 extra; XTide 86.1 min / 0.07 kn, 5 missing, 11 extra"
-    },
-    "Xcc114aa": {
-      "noaa": "PCT1496_1",
-      "otc": "OTC-b3118543",
-      "name": "Point Wilson, 0.8 mi east of, Admiralty Inlet, Washington Current",
-      "why": "time+height: OTC 96.2 min / 1.34 kn, 0 missing, 0 extra; XTide 0.6 min / 0.01 kn, 0 missing, 0 extra"
-    },
-    "Xe3f6690": {
-      "noaa": "PCT4361_1",
-      "otc": "OTC-8f18de91",
-      "name": "North Inian Pass, middle, Cross Sound, Alaska Current",
-      "why": "time+height: OTC 83.0 min / 3.77 kn, 0 missing, 0 extra; XTide 0.7 min / 0.01 kn, 0 missing, 0 extra"
-    },
-    "Xed13334": {
-      "noaa": "ACT5176_1",
-      "otc": "OTC-5b64c933",
-      "name": "0.2 mi south of, Old Point Comfort, Hampton Roads, Virginia Current",
-      "why": "time+height: OTC 66.7 min / 0.91 kn, 0 missing, 0 extra; XTide 0.5 min / 0.01 kn, 0 missing, 0 extra"
+      "why": "extra: OTC 86.1 min / 0.07 kn, 5 missing, 14 extra; XTide 86.1 min / 0.07 kn, 5 missing, 11 extra",
+      "cause": "OTC: the right station and bin; the gem gives 3 more events than XTide that NOAA does not publish (79 vs 76; NOAA 61), in weak, double-peaked flood periods"
     }
   }
 }
