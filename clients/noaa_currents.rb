@@ -19,7 +19,7 @@ module Clients
 
             logger.info "getting current station list from #{url}"
 
-            return nil unless json = get_url(url)
+            return nil unless json = get_url(url, list: true)
 
             logger.debug "parsing current station list from API #{API_URL}"
             data = JSON.parse(json)["stations"] || {} rescue {}

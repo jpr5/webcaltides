@@ -274,8 +274,8 @@ RSpec.describe Clients::RijkswaterstaatTides do
         end
 
         def station_list(catalogue, counts)
-            allow(client).to receive(:post_json).with(described_class::CATALOGUE_URL, anything).and_return(catalogue)
-            allow(client).to receive(:post_json).with(described_class::COUNT_URL, anything).and_return(counts)
+            allow(client).to receive(:post_json).with(described_class::CATALOGUE_URL, anything, list: true).and_return(catalogue)
+            allow(client).to receive(:post_json).with(described_class::COUNT_URL, anything, list: true).and_return(counts)
             client.tide_stations
         end
 
@@ -341,7 +341,7 @@ RSpec.describe Clients::RijkswaterstaatTides do
                 ]), counts('stavenisse'))
                 expect(stations.map(&:id)).to eq(['NL__stavenisse'])
                 expect(log.string.scan(/^WARN skipping Rijkswaterstaat location/).length).to eq(3)
-                expect(client).to have_received(:post_json).with(described_class::COUNT_URL, hash_including(LocatieLijst: [{ Code: 'stavenisse' }]))
+                expect(client).to have_received(:post_json).with(described_class::COUNT_URL, hash_including(LocatieLijst: [{ Code: 'stavenisse' }]), list: true)
             end
 
             it 'leaves out, and logs, the locations without current predictions' do
@@ -371,8 +371,8 @@ RSpec.describe Clients::RijkswaterstaatTides do
             end
 
             it 'raises, logging it, when the prediction count POST fails' do
-                allow(client).to receive(:post_json).with(described_class::CATALOGUE_URL, anything).and_return(catalogue([location(1, 'stavenisse')]))
-                allow(client).to receive(:post_json).with(described_class::COUNT_URL, anything).and_call_original
+                allow(client).to receive(:post_json).with(described_class::CATALOGUE_URL, anything, list: true).and_return(catalogue([location(1, 'stavenisse')]))
+                allow(client).to receive(:post_json).with(described_class::COUNT_URL, anything, list: true).and_call_original
                 stub_request(:post, described_class::COUNT_URL).to_return(status: 404)
                 expect { client.tide_stations }.to raise_error(Mechanize::ResponseCodeError)
                 expect(log.string).to match(/^ERROR POST failed/)

@@ -110,7 +110,7 @@ module Clients
 
             logger.info "getting tide station list from #{url}"
 
-            unless json = get_url(url)
+            unless json = get_url(url, list: true)
                 logger.error "!! got no BSH tide station list from #{url}"
                 return nil
             end

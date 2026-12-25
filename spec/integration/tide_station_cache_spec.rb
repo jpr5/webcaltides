@@ -35,6 +35,13 @@ RSpec.describe 'Tide station cache and tide data cache', :aggregate_failures do
         Dir.glob("#{@cache_dir}/tide_stations_*.json")
     end
 
+    # A due rebuild runs in the background: the request that starts it gets the list there is
+    def rebuilt_tide_stations
+        WebCalTides.tide_stations
+        WebCalTides.instance_variable_get(:@tide_stations_rebuild).join(5) or raise 'the rebuild did not finish'
+        WebCalTides.tide_stations
+    end
+
     describe 'station list build' do
         it 'names the cache file after the set of tide providers' do
             with_bsh    = WebCalTides.tide_station_cache_file
@@ -72,7 +79,7 @@ RSpec.describe 'Tide station cache and tide data cache', :aggregate_failures do
 
             allow(bsh).to receive(:tide_stations).and_return([bsh_station])
             Timecop.freeze(start + WebCalTides::TIDE_STATIONS_RETRY + 1) do
-                expect(WebCalTides.tide_stations.map(&:id)).to contain_exactly('NOAA1', 'DE__717P')
+                expect(rebuilt_tide_stations.map(&:id)).to contain_exactly('NOAA1', 'DE__717P')
                 expect(station_cache_files).to eq([WebCalTides.tide_station_cache_file])
             end
         end
@@ -87,7 +94,7 @@ RSpec.describe 'Tide station cache and tide data cache', :aggregate_failures do
 
             allow(bsh).to receive(:tide_stations).and_return([bsh_station])
             Timecop.freeze(start + WebCalTides::TIDE_STATIONS_RETRY + 1) do
-                expect(WebCalTides.tide_stations.map(&:id)).to contain_exactly('NOAA1', 'DE__717P')
+                expect(rebuilt_tide_stations.map(&:id)).to contain_exactly('NOAA1', 'DE__717P')
                 expect(station_cache_files).to eq([WebCalTides.tide_station_cache_file])
             end
         end
@@ -107,8 +114,29 @@ RSpec.describe 'Tide station cache and tide data cache', :aggregate_failures do
 
             allow(noaa).to receive(:tide_stations).and_return([])
             Timecop.freeze(start + WebCalTides::TIDE_STATIONS_RETRY + 1) do
-                expect(WebCalTides.tide_stations.map(&:id)).to eq(['NOAA1'])
+                expect(rebuilt_tide_stations.map(&:id)).to eq(['NOAA1'])
+                expect(noaa).to have_received(:tide_stations).twice
                 expect(station_cache_files).to be_empty
+            end
+        end
+
+        it "keeps a provider's stations from the last list when it fails during a rebuild, still uncached" do
+            allow(bsh).to receive(:tide_stations).and_raise(Errno::ECONNREFUSED)
+            start = Time.current.utc
+            expect(WebCalTides.tide_stations.map(&:id)).to eq(['NOAA1'])
+
+            # BSH is back, but NOAA fails this time
+            allow(bsh).to receive(:tide_stations).and_return([bsh_station])
+            allow(noaa).to receive(:tide_stations).and_raise(Errno::ECONNREFUSED)
+            Timecop.freeze(start + WebCalTides::TIDE_STATIONS_RETRY + 1) do
+                expect(rebuilt_tide_stations.map(&:id)).to contain_exactly('NOAA1', 'DE__717P')
+                expect(station_cache_files).to be_empty
+            end
+
+            allow(noaa).to receive(:tide_stations).and_return([noaa_station])
+            Timecop.freeze(start + 2 * WebCalTides::TIDE_STATIONS_RETRY + 2) do
+                expect(rebuilt_tide_stations.map(&:id)).to contain_exactly('NOAA1', 'DE__717P')
+                expect(station_cache_files).to eq([WebCalTides.tide_station_cache_file])
             end
         end
 
@@ -128,7 +156,7 @@ RSpec.describe 'Tide station cache and tide data cache', :aggregate_failures do
             expect(station_cache_files).to be_empty
         end
 
-        it 'keeps serving the incomplete list to other requests while one rebuilds it' do
+        it 'keeps serving the incomplete list to every request, the one that starts it too, during a rebuild' do
             allow(bsh).to receive(:tide_stations).and_raise(Errno::ECONNREFUSED)
             start = Time.current.utc
             WebCalTides.tide_stations
@@ -138,18 +166,19 @@ RSpec.describe 'Tide station cache and tide data cache', :aggregate_failures do
             allow(bsh).to receive(:tide_stations) { started << true; release.pop(timeout: 5); [bsh_station] }
 
             Timecop.travel(start + WebCalTides::TIDE_STATIONS_RETRY + 1) do
-                rebuild = Thread.new { WebCalTides.tide_stations }
+                first = Thread.new { WebCalTides.tide_stations.map(&:id) }
                 started.pop(timeout: 5) or raise 'the retry never reached the provider'
+                expect(first.join(2)&.value).to eq(['NOAA1'])
 
                 reader = Thread.new { WebCalTides.tide_stations.map(&:id) }
                 expect(reader.join(2)&.value).to eq(['NOAA1'])
 
                 release << :go
-                rebuild.join(5) or raise 'the retry did not finish'
-                expect(rebuild.value.map(&:id)).to contain_exactly('NOAA1', 'DE__717P')
+                expect(rebuilt_tide_stations.map(&:id)).to contain_exactly('NOAA1', 'DE__717P')
+                expect(bsh).to have_received(:tide_stations).twice
             ensure
                 release << :go
-                [rebuild, reader].compact.each { |t| t.join(2) || t.kill }
+                [first, reader].compact.each { |t| t.join(2) || t.kill }
             end
         end
 
@@ -175,7 +204,7 @@ RSpec.describe 'Tide station cache and tide data cache', :aggregate_failures do
                     read.call(path)
                 end
 
-                rebuild = Thread.new { WebCalTides.tide_stations }
+                rebuild = WebCalTides.rebuild_tide_stations
                 reading.pop(timeout: 5) or raise 'the retry never read the rebuilt cache'
 
                 # Another request finds a CHS station with no data and nukes it, as chs_tides.rb does
@@ -227,7 +256,7 @@ RSpec.describe 'Tide station cache and tide data cache', :aggregate_failures do
                     allow(WebCalTides.logger).to receive(:error).and_call_original
 
                     3.times do
-                        expect(WebCalTides.tide_stations.map(&:id)).to eq(['NOAA1'])
+                        expect(rebuilt_tide_stations.map(&:id)).to eq(['NOAA1'])
                     end
                     expect(WebCalTides.logger).to have_received(:error).with(/unreadable tide station cache #{Regexp.escape(cache_file)}/).once
                     expect(WebCalTides.tide_stations_retry_due?).to be_falsey
@@ -236,7 +265,7 @@ RSpec.describe 'Tide station cache and tide data cache', :aggregate_failures do
 
                 allow(bsh).to receive(:tide_stations).and_return([bsh_station])
                 Timecop.freeze(start + 2 * WebCalTides::TIDE_STATIONS_RETRY + 2) do
-                    expect(WebCalTides.tide_stations.map(&:id)).to contain_exactly('NOAA1', 'DE__717P')
+                    expect(rebuilt_tide_stations.map(&:id)).to contain_exactly('NOAA1', 'DE__717P')
                     expect(station_cache_files).to eq([WebCalTides.tide_station_cache_file])
                 end
             end

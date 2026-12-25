@@ -165,7 +165,7 @@ module Clients
         def tide_stations
             logger.info "getting tide station list from #{CATALOGUE_URL}"
 
-            unless (json = post_json(CATALOGUE_URL, CATALOGUE_QUERY)).present?
+            unless (json = post_json(CATALOGUE_URL, CATALOGUE_QUERY, list: true)).present?
                 logger.error "!! got no Rijkswaterstaat tide station list from #{CATALOGUE_URL}"
                 return nil
             end
@@ -392,17 +392,18 @@ module Clients
 
         # POST a JSON body, with the same retries as Base#get_url (gateway errors and timeouts).
         # Returns the body ("" for 204 No Content).
-        def post_json(url, body)
-            agent   = Mechanize.new
-            retries = 0
+        def post_json(url, body, list: false)
+            agent       = new_agent(list: list)
+            max_retries = list ? LIST_MAX_RETRIES : MAX_RETRIES
+            retries     = 0
 
             begin
                 agent.post(url, body.to_json, 'Content-Type' => 'application/json', 'Accept' => 'application/json').body.to_s
             rescue Mechanize::ResponseCodeError => e
-                if (e.response_code == "502" || e.response_code == "504") && retries < MAX_RETRIES
+                if (e.response_code == "502" || e.response_code == "504") && retries < max_retries
                     retries += 1
                     delay = rand(0.5..(2.0 ** retries))
-                    logger.warn "#{e.response_code} from #{url}, retry #{retries}/#{MAX_RETRIES} in #{delay.round(1)}s"
+                    logger.warn "#{e.response_code} from #{url}, retry #{retries}/#{max_retries} in #{delay.round(1)}s"
                     sleep delay
                     retry
                 end
@@ -410,10 +411,10 @@ module Clients
                 logger.error "POST failed after #{retries} retries: #{e.detailed_message}"
                 raise e
             rescue Net::OpenTimeout, Net::ReadTimeout => e
-                if retries < MAX_RETRIES
+                if retries < max_retries
                     retries += 1
                     delay = rand(0.5..(2.0 ** retries))
-                    logger.warn "timeout for #{url}, retry #{retries}/#{MAX_RETRIES} in #{delay.round(1)}s"
+                    logger.warn "timeout for #{url}, retry #{retries}/#{max_retries} in #{delay.round(1)}s"
                     sleep delay
                     retry
                 end
@@ -451,7 +452,7 @@ module Clients
             }
 
             logger.info "getting prediction count for #{codes.length} Rijkswaterstaat locations from #{COUNT_URL}"
-            json  = post_json(COUNT_URL, query)
+            json  = post_json(COUNT_URL, query, list: true)
             data  = parse_json(json)
             lists = data && data['AantalWaarnemingenPerPeriodeLijst']
             unless data && data['Succesvol'] == true && lists.is_a?(Array) && lists.all?(Hash)

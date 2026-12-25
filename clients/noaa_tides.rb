@@ -18,7 +18,7 @@ module Clients
 
             logger.info "getting tide station list from #{url}"
 
-            return nil unless json = get_url(url)
+            return nil unless json = get_url(url, list: true)
 
             logger.debug "parsing tide station list from API #{API_URL}"
             data = JSON.parse(json)["stationList"] || [] rescue []

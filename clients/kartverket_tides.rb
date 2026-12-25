@@ -106,7 +106,7 @@ module Clients
 
             logger.info "getting tide station list from #{url}"
 
-            unless xml = get_url(url)
+            unless xml = get_url(url, list: true)
                 logger.error "!! got no Kartverket tide station list from #{url}"
                 return nil
             end
