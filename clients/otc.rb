@@ -24,7 +24,7 @@ module Clients
         self.window_size = 13.months
 
         # Bump when the output changes for the same release
-        VERSION = 3
+        VERSION = 4
 
         # OTC country codes (ISO 3166-1 alpha-3) to the names search shows as the region
         COUNTRIES = JSON.parse(File.read(File.expand_path('../data/iso3_countries.json', __dir__))).freeze
@@ -187,7 +187,8 @@ module Clients
         def current_data_for(station, around)
             found = require_station(station)
             st = found.station_id
-            route = current_route(found)
+            bin = self.class.split_bid(station.bid)[1]
+            route = current_route(found, bin)
             start_time, end_time = window(around)
 
             otc.current_events(st, start: start_time, stop: end_time, units: "knots", **route).items.filter_map do |e|
@@ -234,15 +235,21 @@ module Clients
             { set_id: set["set_id"] }
         end
 
-        # The same for currents: the official profile, a good current set, or else the station's
-        # current offsets (the gem predicts those from the reference station's current bin)
-        def current_route(st)
+        # The same for currents, for one bin (nil: the station's default bin).  A bin that only the
+        # station's own current offsets have (NOAA's subordinate bins, e.g. ACT8851 bin 1 on its
+        # harmonic bin 2) is predicted from them, as NOAA does; any other bin from the official
+        # profile, a good current set, or else the station's current offsets (the gem predicts
+        # those from the reference station's current bin).
+        def current_route(st, bin = nil)
             raw = st.raw
-            return { profile: "official" } if raw.dig("prediction_profiles", "official")
-
+            at  = bin ? { bin_number: bin } : {}
             set = good_set(st, "current")
-            return { set_id: set["set_id"] } if set
-            return {} if Array(raw["current_offsets"]).any?
+            harmonic = set ? Array(set["current_bins"]).map { |b| b["bin"] } : []
+            offsets  = Array(raw["current_offsets"]).map { |c| c["bin"] }
+            return at if bin && offsets.include?(bin) && !harmonic.include?(bin)
+            return { profile: "official" }.merge(at) if raw.dig("prediction_profiles", "official")
+            return { set_id: set["set_id"] }.merge(at) if set
+            return at if offsets.any?
 
             raise OpenTideConstants::NoConstantsError, "#{st.station_id} has only flagged or fallback current constants"
         end
@@ -312,8 +319,15 @@ module Clients
         # The OTC id is the bid of a current and the public_id of a tide (for an old XTide/TICON id
         # that maps to OTC, the id is the old one)
         def require_station(station)
-            id = station.bid || station.public_id || station.id
+            id = self.class.split_bid(station.bid)[0] || station.public_id || station.id
             otc.station(id) or raise OpenTideConstants::StationNotFoundError, "no OTC station #{id}"
+        end
+
+        # A current's bid as [OTC id, bin]: "OTC-7c4e4c70_1" is bin 1 of OTC-7c4e4c70 (an old id
+        # mapped to that bin, see WebCalTides.otc_station_for); a bare OTC id has no bin (nil)
+        def self.split_bid(bid)
+            m = bid.to_s.match(/\A(.+)_(\d+)\z/) or return [bid, nil]
+            [m[1], m[2].to_i]
         end
 
         # The release's index entries of this kind that have usable constants, read from the

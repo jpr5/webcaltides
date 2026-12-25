@@ -201,6 +201,55 @@ RSpec.describe 'OpenTideConstants' do
             expect(data.last.mean_ebb_dir).to eq(224)
         end
 
+        describe 'a current bin (an old id mapped to one bin: bid "<OTC id>_<bin>")' do
+            # Galveston Bay entrance (ACT8851): harmonic bin 2, NOAA's subordinate bins 1 and 3 as
+            # the station's own current offsets
+            let(:galveston) do
+                otc_station(kind: :current, raw: {
+                    'constant_sets' => [{ 'set_id' => 'OTC-0000abcd/noaa-currents', 'quantity' => 'current', 'qc_status' => 'ok',
+                                          'fallback' => nil, 'current_bins' => [{ 'bin' => 2 }] }],
+                    'current_offsets' => [{ 'bin' => 1, 'reference_bin' => 2 }, { 'bin' => 3, 'reference_bin' => 2 }]
+                })
+            end
+
+            before do
+                allow(gem_client).to receive(:station).with('OTC-0000abcd').and_return(galveston)
+                allow(gem_client).to receive(:current_events).and_return(double(items: []))
+            end
+
+            def current_for(bid)
+                client.current_data_for(build_station(id: 'X14658f2_5', bid: bid, provider: 'otc', url: '#otc'), Time.utc(2026, 12, 15))
+            end
+
+            it 'predicts a bin only its current offsets have from the offsets, as NOAA does, not the harmonic set' do
+                current_for('OTC-0000abcd_1')
+
+                expect(gem_client).to have_received(:current_events).with('OTC-0000abcd', hash_including(bin_number: 1))
+                expect(gem_client).not_to have_received(:current_events).with('OTC-0000abcd', hash_including(:set_id))
+            end
+
+            it 'predicts a harmonic bin from the good set, at that bin' do
+                current_for('OTC-0000abcd_2')
+
+                expect(gem_client).to have_received(:current_events)
+                    .with('OTC-0000abcd', hash_including(set_id: 'OTC-0000abcd/noaa-currents', bin_number: 2))
+            end
+
+            it 'predicts the default bin from the good set when the bid has no bin' do
+                current_for('OTC-0000abcd')
+
+                expect(gem_client).to have_received(:current_events) do |_id, opts|
+                    expect(opts[:set_id]).to eq('OTC-0000abcd/noaa-currents')
+                    expect(opts).not_to have_key(:bin_number)
+                end
+            end
+
+            it 'splits a bid into OTC id and bin' do
+                expect(described_class.split_bid('OTC-7c4e4c70_1')).to eq(['OTC-7c4e4c70', 1])
+                expect(described_class.split_bid('OTC-7c4e4c70')).to eq(['OTC-7c4e4c70', nil])
+            end
+        end
+
         it 'is unavailable while the release cannot be opened, and is tried again later' do
             down = described_class.new(logger, cache_dir: Dir.tmpdir)
             allow(OpenTideConstants).to receive(:new).and_raise(OpenTideConstants::Error, 'no cached release')
@@ -231,8 +280,10 @@ RSpec.describe 'OpenTideConstants' do
 
             it 'keeps old ids on the list, tides and currents, on the XTide/TICON engine' do
                 expect(described_class.keep_legacy_id?('tides', 'X4e1e37c')).to be(true)   # Anchorage
-                expect(described_class.keep_legacy_id?('currents', 'X13fcd23')).to be(true) # Salem River entrance
-                expect(described_class.keep_legacy_id?('tides', 'X13fcd23')).to be(false)
+                expect(described_class.keep_legacy_id?('currents', 'X6a47380_3')).to be(true) # ICW Laguna Madre
+                expect(described_class.keep_legacy_id?('tides', 'X6a47380_3')).to be(false)
+                # Salem River entrance: no longer mapped to another NOAA station, so not kept either
+                expect(described_class.keep_legacy_id?('currents', 'X13fcd23')).to be(false)
                 expect(described_class.keep_legacy_id?('tides', 'X039ff8f')).to be(false)  # Distant Island
                 expect(described_class.keep_legacy_id?('tides', 'Xeff1caa')).to be(false)  # Nome: the high/low filter fixes it
             end
@@ -280,18 +331,29 @@ RSpec.describe 'OpenTideConstants' do
 
         it 'serves a kept old tide or current id (data/otc_keep_legacy.json) from the XTide/TICON engine' do
             map['tides']['X4e1e37c'] = 'OTC-f89ce06f'
-            map['currents']['X13fcd23'] = 'OTC-b452a9f1'
+            map['currents']['X6a47380_3'] = 'OTC-bb22186e'
             tide = build_station(id: 'X4e1e37c', provider: 'xtide')
-            current = build_station(id: 'X13fcd23', bid: 'X13fcd23', provider: 'xtide')
+            current = build_station(id: 'X6a47380_3', bid: 'X6a47380_3', provider: 'xtide')
             allow(WebCalTides).to receive(:current_stations).and_return([])
             allow(WebCalTides).to receive(:legacy_station_for).with('tides', 'X4e1e37c').and_return(tide)
-            allow(WebCalTides).to receive(:legacy_station_for).with('currents', 'X13fcd23').and_return(current)
+            allow(WebCalTides).to receive(:legacy_station_for).with('currents', 'X6a47380_3').and_return(current)
 
             expect(WebCalTides.legacy_otc_id('tides', 'X4e1e37c')).to be_nil
-            expect(WebCalTides.legacy_otc_id('currents', 'X13fcd23')).to be_nil
+            expect(WebCalTides.legacy_otc_id('currents', 'X6a47380_3')).to be_nil
             expect(WebCalTides.tide_station_for('X4e1e37c')).to eq(tide)
-            expect(WebCalTides.current_station_for('X13fcd23')).to eq(current)
+            expect(WebCalTides.current_station_for('X6a47380_3')).to eq(current)
             expect(otc).not_to have_received(:station).with('OTC-f89ce06f')
+        end
+
+        it "serves an old current id mapped to one bin of its OTC station with that bin in the bid" do
+            map['currents']['X14658f2_5'] = 'OTC-7c4e4c70'
+            map['currents']['X14658f2_15'] = 'OTC-7c4e4c70'
+            allow(WebCalTides).to receive(:legacy_otc_bins).and_return({ 'X14658f2_5' => 1 })
+            allow(otc).to receive(:station).with('OTC-7c4e4c70').and_return(otc_station(id: 'OTC-7c4e4c70', kind: :current, country: 'USA'))
+
+            expect(WebCalTides.otc_station_for('currents', 'X14658f2_5').bid).to eq('OTC-7c4e4c70_1')
+            expect(WebCalTides.otc_station_for('currents', 'X14658f2_15').bid).to eq('OTC-7c4e4c70')
+            expect(WebCalTides.otc_station_for('currents', 'OTC-7c4e4c70').bid).to eq('OTC-7c4e4c70')
         end
 
         it 'serves the OTC id of a kept tide station from the XTide/TICON engine, by its kept old id' do
@@ -407,6 +469,19 @@ RSpec.describe 'OpenTideConstants' do
             expect(all).not_to be_empty
             expect(all.keys).to all(match(/\A[XT]\h{7}(_\d+)?\z/))
             expect(all.values).to all(match(/\AOTC-\h{8}\z/))
+        end
+
+        it 'does not map an XTide current with a NOAA id OTC lacks to another NOAA station nearby' do
+            # Salem River entrance ACT4296 (not DEB2114, 0.1 km away), Alcatraz PCT0301 (not SFB1204),
+            # Point Wilson PCT1496 (not PUG1623), North Inian Pass PCT4361 (not SEA1007)
+            %w[X13fcd23 X7c4fb88 Xcc114aa Xe3f6690].each { |id| expect(doc['currents']).not_to have_key(id) }
+        end
+
+        it "maps a NOAA current bin to that bin of its OTC station, or not at all" do
+            expect(doc['currents']['X14658f2_5']).to eq('OTC-7c4e4c70') # Galveston Bay ent. ACT8851_1
+            expect(doc['current_bins']['X14658f2_5']).to eq(1)
+            expect(doc['currents']).not_to have_key('Xbc907f6_7')       # Richmond PCT0666_1: OTC has bin 2 only
+            expect(doc['current_bins'].keys - doc['currents'].keys).to be_empty
         end
     end
 end

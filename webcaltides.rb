@@ -323,6 +323,16 @@ module WebCalTides
         end
     end
 
+    # Old current id => the bin of its OTC station to predict, where that station has more than
+    # one (the old id is NOAA's bin, e.g. ACT8851_1, not the station's default bin)
+    def legacy_otc_bins
+        @legacy_otc_bins ||= begin
+            JSON.parse(File.read(LEGACY_OTC_MAP_FILE)).fetch('current_bins', {}).freeze
+        rescue Errno::ENOENT, JSON::ParserError
+            {}.freeze
+        end
+    end
+
     # The OTC station id for an old XTide/TICON id that subscribers' URLs hold, or nil (then the
     # id stays on the XTide/TICON engine).  An id in data/otc_keep_legacy.json stays there too.
     def legacy_otc_id(type, id)
@@ -334,7 +344,9 @@ module WebCalTides
 
     # An OTC station (by OTC id, or by an old id that maps to one) as a Models::Station.  The id
     # stays the one asked for, so cache names and feeds keep it.  The OTC id the client predicts
-    # from is the public_id, and also the bid for a current (a tide has no bid: see station_type).
+    # from is the public_id, and also the bid for a current (a tide has no bid: see station_type);
+    # an old current id mapped to one bin of its OTC station has the bid "<OTC id>_<bin>"
+    # (Clients::Otc.split_bid).
     def otc_station_for(type, id)
         return nil unless otc_enabled?
 
@@ -343,11 +355,15 @@ module WebCalTides
         return nil unless st.kind == (type == 'tides' ? :tide : :current)
         return kept_legacy_station_for(type, id, st.station_id) if Clients::Otc.keep_legacy?(st)
 
+        bid = if type == 'currents'
+                  bin = (legacy_otc_bins[id] if otc_id != id)
+                  bin ? "#{st.station_id}_#{bin}" : st.station_id
+              end
         Models::Station.new(
             name: st.name, alternate_names: [], id: id, public_id: st.station_id,
             region: Clients::Otc::COUNTRIES[st.country] || st.country || "Unknown",
             location: st.name, lat: st.lat, lon: st.lon, url: Clients::Otc::URL, provider: 'otc',
-            bid: (st.station_id if type == 'currents'), depth: nil
+            bid: bid, depth: nil
         )
     rescue OpenTideConstants::Error => e
         logger.error "!! OTC lookup of #{type} #{id} failed: #{e.class} - #{e.message}"
